@@ -4,10 +4,13 @@
 
 typedef struct block
 {
+    uint32_t			magic;
     uint8_t			free;
 	uint32_t		size;
     struct block	*next;
 }	block_t;
+
+#define BLOCK_MAGIC 0xB10C4A11u
 
 static block_t	*heap = (block_t *)HEAP_START;
 
@@ -18,6 +21,7 @@ int heap_init(void)
 
 	heap->size = HEAP_SIZE - sizeof(block_t);
 	heap->free = 1;
+	heap->magic = BLOCK_MAGIC;
 	heap->next = 0;
 
 	return 0;
@@ -25,6 +29,8 @@ int heap_init(void)
 
 void	*kmalloc(uint32_t size)
 {
+	if (size > UINT32_MAX - 7)
+		return 0;
 	size = (size + 7) & ~7; // align to 8 bytes
 
 	block_t *current = heap;
@@ -38,6 +44,7 @@ void	*kmalloc(uint32_t size)
 				block_t *new_block = (block_t *)((uint8_t *)current + sizeof(block_t) + size);
 				new_block->size = current->size - size - sizeof(block_t);
 				new_block->free = 1;
+				new_block->magic = BLOCK_MAGIC;
 				new_block->next = current->next;
 
 				current->next = new_block;
@@ -62,7 +69,7 @@ void	*kmalloc(uint32_t size)
 
 int kfree(void *ptr)
 {
-	block_t	*block;
+	block_t	*block = 0;
 	block_t	*current;
 
 	if (!ptr)
@@ -74,7 +81,22 @@ int kfree(void *ptr)
 		return 1;
 	}
 
-	block = (block_t *)((uint8_t *)ptr - sizeof(block_t));
+	current = heap;
+	while (current)
+	{
+		uintptr_t address = (uintptr_t)current;
+		if (address < (uintptr_t)HEAP_START || address >= (uintptr_t)HEAP_END ||
+			current->magic != BLOCK_MAGIC || current->size > (uintptr_t)HEAP_END - address - sizeof(block_t))
+			return 1;
+		if (ptr == (void *)((uint8_t *)current + sizeof(block_t)))
+		{
+			block = current;
+			break;
+		}
+		current = current->next;
+	}
+	if (!block)
+		return 1;
 	if (block->free)
 	{
 		log("DOUBLE FREE 0x%p\n", LOG_WARNING, ptr);

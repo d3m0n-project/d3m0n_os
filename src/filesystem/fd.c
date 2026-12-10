@@ -228,7 +228,7 @@ int		pwrite(int fd, const char *buffer, uint32_t count, fs_fd *fds)
 	if (fd >= FS_MAX_FDS || fd < 0 || fds[fd].mode == FILE_NOT_CREATED)
 		return (-1);
 
-	if (!(fds)) // not in write mode
+	if (!(fds[fd].mode & O_WRITE))
 		return (-1);
 	if (fds[fd].mode & O_APPEND)
 		fds[fd].file.pos = fds[fd].file.size;

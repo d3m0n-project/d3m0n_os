@@ -46,7 +46,7 @@ D_FILES				= $(O_FILES:.o=.d)
 
 DISK				?= disk.img
 
-VERSION				= 2.0.92
+VERSION				= 2.0.93
 VERSION_NAME		= outset
 
 IMG_ROOT_NAME		= d3m0n_os_$(VERSION_NAME)_$(VERSION).img
@@ -271,7 +271,7 @@ submodules:
 	@printf "$(COLOR_SUCCESS)[SUBMODULES] Updated successfully!$(R)\n"
 
 print-version:
-	@echo "$(VERSION) $(VERSION_NAME)" 
+	@echo "$(VERSION) $(VERSION_NAME)"
 
 -include $(D_FILES)
 

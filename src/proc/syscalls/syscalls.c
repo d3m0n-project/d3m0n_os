@@ -88,7 +88,27 @@ static t_process *thread_memory_owner(t_process *proc)
 	return proc;
 }
 
-static void	*resolve_user_ptr(uint32_t user_ptr, uint32_t len)
+static int user_range_accessible(t_process *proc, uint32_t user_ptr, uint32_t len, int write)
+{
+	uint64_t end = (uint64_t)user_ptr + len;
+	if (!proc || end > UINT32_MAX + 1ULL || end < user_ptr)
+		return 0;
+	if (!write || !proc->address_space.l1 || !len)
+		return 1;
+	for (uint32_t address = user_ptr & ~(PAGE_SIZE - 1); (uint64_t)address < end; address += PAGE_SIZE)
+	{
+		uint32_t l1 = proc->address_space.l1[address >> 20];
+		if ((l1 & 3u) != 1u)
+			return 0;
+		uint32_t *l2 = (uint32_t *)(uintptr_t)(l1 & 0xFFFFFC00u);
+		uint32_t descriptor = l2[(address >> 12) & 0xffu];
+		if ((descriptor & 3u) != 2u || (descriptor & (3u << 4)) != (3u << 4))
+			return 0;
+	}
+	return 1;
+}
+
+static void *resolve_user_ptr_access(uint32_t user_ptr, uint32_t len, int write)
 {
 	t_process *proc = current_process;
 	t_process *memory_owner = thread_memory_owner(proc);
@@ -98,7 +118,7 @@ static void	*resolve_user_ptr(uint32_t user_ptr, uint32_t len)
 	// ELF image
 	if (proc->image_size > 0 && user_ptr >= proc->image_vaddr_base && user_ptr < proc->image_vaddr_base + proc->image_size)
 	{
-		if ((uint64_t)user_ptr + len > (uint64_t)proc->image_vaddr_base + proc->image_size)
+		if ((uint64_t)user_ptr + len > (uint64_t)proc->image_vaddr_base + proc->image_size || !user_range_accessible(proc, user_ptr, len, write))
 			return 0;
 		return (uint8_t *)proc->image_backing + (user_ptr - proc->image_vaddr_base);
 	}
@@ -110,7 +130,7 @@ static void	*resolve_user_ptr(uint32_t user_ptr, uint32_t len)
 		uint32_t hi = lo + USER_STACK_PAGES * PAGE_SIZE;
 		if (user_ptr >= lo && user_ptr < hi)
 		{
-			if ((uint64_t)user_ptr + len > hi)
+			if ((uint64_t)user_ptr + len > hi || !user_range_accessible(proc, user_ptr, len, write))
 				return 0;
 			return (void *)user_ptr;
 		}
@@ -119,13 +139,23 @@ static void	*resolve_user_ptr(uint32_t user_ptr, uint32_t len)
 	// user heap
 	if (memory_owner->heap_start && user_ptr >= memory_owner->heap_start && user_ptr < memory_owner->heap_end)
 	{
-		if ((uint64_t)user_ptr + len > memory_owner->heap_end)
+		if ((uint64_t)user_ptr + len > memory_owner->heap_end || !user_range_accessible(proc, user_ptr, len, write))
 			return 0;
 		return (uint8_t *)memory_owner->image_backing + (user_ptr - memory_owner->image_vaddr_base);
 	}
 
 	log("resolve_user_ptr: ptr %p not in any valid region\n", LOG_WARNING, user_ptr);
 	return 0;
+}
+
+static void *resolve_user_ptr(uint32_t user_ptr, uint32_t len)
+{
+	return resolve_user_ptr_access(user_ptr, len, 0);
+}
+
+static void *resolve_user_ptr_write(uint32_t user_ptr, uint32_t len)
+{
+	return resolve_user_ptr_access(user_ptr, len, 1);
 }
 
 static const char *resolve_user_string_ptr(uint32_t user_ptr)
@@ -153,6 +183,23 @@ static int copy_user_string(uint32_t user_ptr, char *output, uint32_t capacity)
 	return -1;
 }
 
+static int user_path_is_mutable(const char *path)
+{
+	static const char *protected[] = {"/config", "/programs", "/apps", "/themes", "/wallpapers", "/security", "/boot"};
+	if (!path || path[0] != '/')
+		return 0;
+	for (const char *p = path; *p; ++p)
+		if (*p == '.' && p[1] == '.' && (p == path || p[-1] == '/' || p[2] == '/' || !p[2]))
+			return 0;
+	for (unsigned i = 0; i < sizeof(protected) / sizeof(protected[0]); ++i)
+	{
+		size_t length = strlen(protected[i]);
+		if (!strncmp(path, protected[i], length) && (path[length] == 0 || path[length] == '/'))
+			return 0;
+	}
+	return 1;
+}
+
 int	sys_exit(uint32_t mode, uint32_t a1, uint32_t a2, uint32_t a3)
 {
 	(void)a1;
@@ -175,7 +222,7 @@ int	sys_read(uint32_t fd, uint32_t user_buf, uint32_t count, uint32_t a3)
 	{
 		if (count == 0)
 			return 0;
-		buffer = (char *)resolve_user_ptr(user_buf, count);
+		buffer = (char *)resolve_user_ptr_write(user_buf, count);
 		if (!buffer)
 			return -1;
 		if (current_process->stdio_redirected[0])
@@ -217,14 +264,14 @@ int	sys_read(uint32_t fd, uint32_t user_buf, uint32_t count, uint32_t a3)
 		}
 		return (int)i;
 	}
-	buffer = (char *)resolve_user_ptr(user_buf, count);
+	buffer = (char *)resolve_user_ptr_write(user_buf, count);
 	if (!buffer)
 		return (-1);
 
 	if (fd < 3)
 		return -1;
 
-	return (int)pread((int)fd - 3, buffer, count, current_process->fds);
+	return (int)pread((int)fd - 3, buffer, count, thread_memory_owner(current_process)->fds);
 }
 
 int sys_write(uint32_t fd, uint32_t user_buf, uint32_t count, uint32_t a3)
@@ -294,20 +341,21 @@ int sys_write(uint32_t fd, uint32_t user_buf, uint32_t count, uint32_t a3)
 	if (!buffer)
 		return -1;
 
-	return pwrite((int)fd - 3, buffer, count, current_process->fds);
+	return pwrite((int)fd - 3, buffer, count, thread_memory_owner(current_process)->fds);
 }
 
 int	sys_open(uint32_t user_path, uint32_t flags, uint32_t a2, uint32_t a3)
 {
-	const char	*path; // TODO: fd list for each process
+	char path[256];
 
 	(void)a2;
 	(void)a3;
-	path = resolve_user_string_ptr(user_path);
-	if (!path)
+	if (copy_user_string(user_path, path, sizeof(path)))
 		return (-1);
+	if ((flags & (O_WRITE | O_CREATE | O_TRUNC)) && !user_path_is_mutable(path))
+		return -1;
 
-	int fd = popen(path, (int)flags, current_process->fds);
+	int fd = popen(path, (int)flags, thread_memory_owner(current_process)->fds);
 	if (fd == -1)
 		return -1;
 	return (fd + 3);
@@ -321,7 +369,7 @@ int	sys_close(uint32_t fd, uint32_t a1, uint32_t a2, uint32_t a3)
 	if (fd < 3)
 		return -1;
 
-	return pclose((int)fd - 3, current_process->fds);
+	return pclose((int)fd - 3, thread_memory_owner(current_process)->fds);
 }
 
 int	sys_lseek(uint32_t fd, uint32_t offset, uint32_t whence, uint32_t a3)
@@ -329,7 +377,7 @@ int	sys_lseek(uint32_t fd, uint32_t offset, uint32_t whence, uint32_t a3)
 	(void)a3;
 	if (fd < 3)
 		return -1;
-	return plseek((int)fd - 3, offset, (e_seek_directive)whence, current_process->fds);
+	return plseek((int)fd - 3, offset, (e_seek_directive)whence, thread_memory_owner(current_process)->fds);
 }
 
 int	sys_uname(uint32_t user_buf, uint32_t buf_len, uint32_t a2, uint32_t a3)
@@ -346,7 +394,7 @@ int	sys_uname(uint32_t user_buf, uint32_t buf_len, uint32_t a2, uint32_t a3)
 	len = (uint32_t)strlen(name);
 	if (buf_len == 0 || len + 1 > buf_len)
 		return (-1);
-	dst = (char *)resolve_user_ptr(user_buf, buf_len);
+	dst = (char *)resolve_user_ptr_write(user_buf, buf_len);
 	if (!dst)
 		return (-1);
 	memcpy(dst, name, len + 1);
@@ -358,7 +406,7 @@ int	sys_getdents(uint32_t user_path, uint32_t user_out_buf, uint32_t out_len, ui
 	char		**entries;
 	uint32_t	*out_entries;
 	char		*out_strings;
-	const char	*path;
+	char path[256];
 	uint64_t	string_bytes;
 	uint64_t	table_bytes;
 	uint32_t	i;
@@ -367,9 +415,10 @@ int	sys_getdents(uint32_t user_path, uint32_t user_out_buf, uint32_t out_len, ui
 	(void)a3;
 	if (out_len < sizeof(uint32_t))
 		return (-1);
-	path = resolve_user_string_ptr(user_path);
-	out_entries = (uint32_t *)resolve_user_ptr(user_out_buf, out_len);
-	if (!path || !out_entries)
+	if (copy_user_string(user_path, path, sizeof(path)))
+		return (-1);
+	out_entries = (uint32_t *)resolve_user_ptr_write(user_out_buf, out_len);
+	if (!out_entries)
 		return (-1);
 	entries = list_dir_files(path);
 	if (!entries)
@@ -405,53 +454,49 @@ int	sys_getdents(uint32_t user_path, uint32_t user_out_buf, uint32_t out_len, ui
 
 int	sys_rename(uint32_t user_old_path, uint32_t user_new_path, uint32_t a2, uint32_t a3)
 {
-	const char	*old_path;
-	const char	*new_path;
+	char old_path[256];
+	char new_path[256];
 
 	(void)a2;
 	(void)a3;
-	old_path = resolve_user_string_ptr(user_old_path);
-	new_path = resolve_user_string_ptr(user_new_path);
-	if (!old_path || !new_path)
+	if (copy_user_string(user_old_path, old_path, sizeof(old_path)) || copy_user_string(user_new_path, new_path, sizeof(new_path)) ||
+		!user_path_is_mutable(old_path) || !user_path_is_mutable(new_path))
 		return (-1);
 	return file_rename(old_path, new_path);
 }
 
 int	sys_mkdir(uint32_t user_path, uint32_t a1, uint32_t a2, uint32_t a3)
 {
-	const char	*path;
+	char path[256];
 
 	(void)a1;
 	(void)a2;
 	(void)a3;
-	path = resolve_user_string_ptr(user_path);
-	if (!path)
+	if (copy_user_string(user_path, path, sizeof(path)) || !user_path_is_mutable(path))
 		return (-1);
 	return dir_create(path);
 }
 
 int	sys_rmdir(uint32_t user_path, uint32_t a1, uint32_t a2, uint32_t a3)
 {
-	const char	*path;
+	char path[256];
 
 	(void)a1;
 	(void)a2;
 	(void)a3;
-	path = resolve_user_string_ptr(user_path);
-	if (!path)
+	if (copy_user_string(user_path, path, sizeof(path)) || !user_path_is_mutable(path))
 		return (-1);
 	return dir_delete(path);
 }
 
 int	sys_remove(uint32_t user_path, uint32_t a1, uint32_t a2, uint32_t a3)
 {
-	const char	*path;
+	char path[256];
 
 	(void)a1;
 	(void)a2;
 	(void)a3;
-	path = resolve_user_string_ptr(user_path);
-	if (!path)
+	if (copy_user_string(user_path, path, sizeof(path)) || !user_path_is_mutable(path))
 		return (-1);
 	return file_delete(path);
 }
@@ -494,8 +539,8 @@ int	sys_sbrk(uint32_t increment, uint32_t a1, uint32_t a2, uint32_t a3)
 int	sys_surface_create(uint32_t width, uint32_t height, uint32_t surface_ptr, uint32_t pitch_ptr)
 {
 	t_process *proc = current_process;
-	uint8_t **surface = (uint8_t **)resolve_user_ptr(surface_ptr, sizeof(*surface));
-	int *pitch = (int *)resolve_user_ptr(pitch_ptr, sizeof(*pitch));
+	uint8_t **surface = (uint8_t **)resolve_user_ptr_write(surface_ptr, sizeof(*surface));
+	int *pitch = (int *)resolve_user_ptr_write(pitch_ptr, sizeof(*pitch));
 	uint32_t size;
 	uint8_t *address;
 	uint8_t *snapshot;
@@ -508,19 +553,19 @@ int	sys_surface_create(uint32_t width, uint32_t height, uint32_t surface_ptr, ui
 		return -1;
 
 	size = width * height * sizeof(uint32_t);
-	address = (uint8_t *)kmalloc(size);
+	address = (uint8_t *)alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
 	if (!address)
 		return -1;
-	snapshot = (uint8_t *)kmalloc(size);
+	snapshot = (uint8_t *)alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
 	if (!snapshot)
 	{
-		kfree(address);
+		free_pages(address, (size + PAGE_SIZE - 1) / PAGE_SIZE);
 		return -1;
 	}
 	if (mmu_map_user_range(&proc->address_space, address, size, 1, 0))
 	{
-		kfree(snapshot);
-		kfree(address);
+		free_pages(snapshot, (size + PAGE_SIZE - 1) / PAGE_SIZE);
+		free_pages(address, (size + PAGE_SIZE - 1) / PAGE_SIZE);
 		return -1;
 	}
 	memset(address, 0, size);
@@ -603,7 +648,7 @@ int	sys_get_time(uint32_t timezone_ptr, uint32_t output_ptr, uint32_t relative, 
 	if (!output_ptr)
 		return -1;
 	
-	uint64_t	*output = (uint64_t *)resolve_user_ptr(output_ptr, sizeof(uint64_t *));
+	uint64_t	*output = (uint64_t *)resolve_user_ptr_write(output_ptr, sizeof(*output));
 	
 	 // TODO: timezone
 	if (relative == 1)
@@ -630,29 +675,31 @@ int	sys_random(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
 int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint32_t a3)
 {
 	(void)a3;
-	if (!path_ptr)
-		return 0;
-
-	const char *elf_path = (const char *)resolve_user_ptr(path_ptr, sizeof(const char));
-	const char **raw_argv = 0;
-	if (argv_ptr)
-		raw_argv = (const char **)resolve_user_ptr(argv_ptr, sizeof(const char **));
-	if (!elf_path)
-		return 0;
-
+	char elf_path[256];
+	const char **resolved_argv = 0;
 	int argv_len = 0;
-	while (raw_argv && raw_argv[argv_len])
-		argv_len++;
-
-	// allocate a copy of raw_argv but with resolved user ptr
-	const char **resolved_argv = calloc(argv_len + 1, sizeof(char *));
-	if (!resolved_argv)
-	{
-		log("SYS_EXEC: Could not allocate memory for resolved argv pointers\n", LOG_ERROR);
+	if (!path_ptr || copy_user_string(path_ptr, elf_path, sizeof(elf_path)))
 		return 0;
+	if (argv_ptr)
+	{
+		resolved_argv = calloc(65, sizeof(char *));
+		if (!resolved_argv)
+			return 0;
+		for (; argv_len < 64; argv_len++)
+		{
+			uint32_t pointer_address = argv_ptr + (uint32_t)argv_len * sizeof(uint32_t);
+			uint32_t *pointer = resolve_user_ptr(pointer_address, sizeof(*pointer));
+			if (!pointer)
+				goto exec_error;
+			if (!*pointer)
+				break;
+			resolved_argv[argv_len] = kmalloc(256);
+			if (!resolved_argv[argv_len] || copy_user_string(*pointer, (char *)resolved_argv[argv_len], 256))
+				goto exec_error;
+		}
+		if (argv_len == 64)
+			goto exec_error;
 	}
-	for (int i=0; i<argv_len; i++)
-		resolved_argv[i] = (const char *)resolve_user_ptr((uint32_t)(raw_argv[i]), sizeof(const char *));
 	
 	int *source_fds = 0;
 	if (source_fds_ptr)
@@ -660,16 +707,14 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 		source_fds = (int *)resolve_user_ptr(source_fds_ptr, sizeof(int) * 3);
 		if (!source_fds)
 		{
-			kfree(resolved_argv);
-			return 0;
+			goto exec_error;
 		}
 		for (int stream = 0; stream < 3; ++stream)
 		{
 			int source = source_fds[stream];
-			if (source >= 0 && (source < 3 || source - 3 >= FS_MAX_FDS || current_process->fds[source - 3].mode == FILE_NOT_CREATED))
+			if (source >= 0 && (source < 3 || source - 3 >= FS_MAX_FDS || thread_memory_owner(current_process)->fds[source - 3].mode == FILE_NOT_CREATED))
 			{
-				kfree(resolved_argv);
-				return 0;
+				goto exec_error;
 			}
 		}
 	}
@@ -677,14 +722,14 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 	if (source_fds_ptr)
 		current_process->terminal_exec = 1;
 	
-	t_process *proc = elf_to_proc((char *)elf_path, resolved_argv, argv_len);
+	t_process *proc = elf_to_proc(elf_path, resolved_argv, argv_len);
 	if (source_fds_ptr)
 		current_process->terminal_exec = 0;
 	
 	if (!proc)
 	{
 		log("\033[31mSYS_EXEC\033[0m: Could not start process  '%s'...\n", LOG_WARNING | LOG_INDENT, elf_path);
-		return 0;
+		goto exec_error;
 	}
 
 	if (source_fds_ptr)
@@ -695,12 +740,24 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 			if (source < 0)
 				continue;
 			
-			proc->stdio_fds[stream] = current_process->fds[source - 3];
+			proc->stdio_fds[stream] = thread_memory_owner(current_process)->fds[source - 3];
 			proc->stdio_redirected[stream] = 1;
 		}
 	}
+	for (int i = 0; i < argv_len; ++i)
+		kfree((void *)resolved_argv[i]);
 	kfree(resolved_argv);
 	return proc->pid;
+
+exec_error:
+	if (resolved_argv)
+	{
+		for (int i = 0; i < argv_len; ++i)
+			if (resolved_argv[i])
+				kfree((void *)resolved_argv[i]);
+		kfree(resolved_argv);
+	}
+	return 0;
 }
 
 
@@ -720,15 +777,19 @@ int	sys_kill(uint32_t pid, uint32_t code, uint32_t a2, uint32_t a3)
 		{
 			if (proc->mode == PROCESS_KERNEL && current_process->mode != PROCESS_KERNEL)
 				return 0;
+			if (current_process->mode != PROCESS_KERNEL && proc != current_process &&
+				proc->parent_pid != current_process->pid &&
+				(!proc->is_thread || proc->thread_owner_pid != current_process->pid))
+				return 0;
 
 			t_process *exiting = proc;
 			if (exiting->surface_addr)
 			{
-				kfree((void *)(uintptr_t)exiting->surface_snapshot);
+				free_pages((void *)(uintptr_t)exiting->surface_snapshot, (exiting->surface_size + PAGE_SIZE - 1) / PAGE_SIZE);
 				exiting->surface_snapshot = 0;
 				uint32_t surface_addr = exiting->surface_addr;
 				exiting->surface_addr = 0;
-				kfree((void *)(uintptr_t)surface_addr);
+				free_pages((void *)(uintptr_t)surface_addr, (exiting->surface_size + PAGE_SIZE - 1) / PAGE_SIZE);
 			}
 
 			// cleanup opened files
@@ -739,6 +800,20 @@ int	sys_kill(uint32_t pid, uint32_t code, uint32_t a2, uint32_t a3)
 			}
 
 			log("Killed '%s' with status code: %i\n", LOG_WARNING, exiting->proc_name, code);
+			if (exiting->parent_pid)
+			{
+				for (t_process *parent = scheduled_processes; parent; parent = parent->next)
+				{
+					if (parent->pid != exiting->parent_pid)
+						continue;
+					event_t event = {.type=EVENT_TERMINAL_EXIT, .timestamp=0, .x=0, .y=0, .key=(int32_t)PROC_ZOMBIE, .modifiers=0};
+					fifo_push(&parent->events, &event);
+					break;
+				}
+			}
+			for (t_process *child = scheduled_processes; child; child = child->next)
+				if (child->parent_pid == exiting->pid)
+					child->parent_pid = 0;
 
 			exiting->state = PROC_ZOMBIE;
 			t_process *thread = scheduled_processes;
@@ -786,7 +861,7 @@ int	sys_evtpop(uint32_t event_ptr, uint32_t a1, uint32_t a2, uint32_t a3)
 	if (!event_ptr)
 		return -1;
 
-	event_t	*event = (event_t *)resolve_user_ptr(event_ptr, sizeof(event_t));
+	event_t	*event = (event_t *)resolve_user_ptr_write(event_ptr, sizeof(event_t));
 	if (!event)
 		return -1;
 	
@@ -904,7 +979,7 @@ int	sys_query_icon(uint32_t icon_name_ptr, uint32_t output_ptr, uint32_t a2, uin
 	(void)a3;
 	char name[128];
 	
-	t_icon *out = (t_icon *)resolve_user_ptr(output_ptr, sizeof(t_icon));
+	t_icon *out = (t_icon *)resolve_user_ptr_write(output_ptr, sizeof(t_icon));
 	if (!out || copy_user_string(icon_name_ptr, name, sizeof(name)))
 		return -1;
 	
@@ -919,7 +994,7 @@ int	sys_query_icon(uint32_t icon_name_ptr, uint32_t output_ptr, uint32_t a2, uin
 	if (!data_ptr || capacity < icon->size)
 		return -2;
 	
-	void *destination = resolve_user_ptr(data_ptr, (uint32_t)icon->size);
+	void *destination = resolve_user_ptr_write(data_ptr, (uint32_t)icon->size);
 	if (!destination)
 		return -1;
 	
@@ -933,7 +1008,7 @@ int sys_query_config(uint32_t key_ptr, uint32_t output_ptr, uint32_t a2, uint32_
 	(void)a3;
 	char key[CONFIG_QUERY_STRING_SIZE];
 
-	t_config_value *output = (t_config_value *)resolve_user_ptr(output_ptr, sizeof(t_config_value));
+	t_config_value *output = (t_config_value *)resolve_user_ptr_write(output_ptr, sizeof(t_config_value));
 	if (!output || copy_user_string(key_ptr, key, sizeof(key)))
 		return -1;
 	
@@ -985,11 +1060,18 @@ int sys_set_config(uint32_t key_ptr, uint32_t value_ptr, uint32_t a2, uint32_t a
 	if (copy_user_string(key_ptr, key, sizeof(key)) || copy_user_string(value_ptr, value, sizeof(value)))
 		return -1;
 	
-	if (strcmp(key, "theme") && strcmp(key, "time_mode"))
+	if (strcmp(key, "theme") && strcmp(key, "time_mode") && strcmp(key, "wallpaper"))
 		return -1;
-	
-	if (strcmp(value, "0") && strcmp(value, "1"))
+	if ((!strcmp(key, "theme") || !strcmp(key, "time_mode")) && strcmp(value, "0") && strcmp(value, "1"))
 		return -1;
+	if (!strcmp(key, "wallpaper"))
+	{
+		if (!value[0] || strlen(value) >= CONFIG_QUERY_STRING_SIZE)
+			return -1;
+		for (char *p = value; *p; ++p)
+			if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-' || *p == '.'))
+				return -1;
+	}
 	return set_setting("/config", key, value);
 }
 

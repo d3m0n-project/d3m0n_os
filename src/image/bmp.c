@@ -47,6 +47,10 @@ int	bmp_load_image(BmpTexture *out, const char *path)
 	uint32_t	row_size;
 	uint32_t	stride;
 	uint32_t	data_size;
+	uint32_t	file_size;
+	uint64_t	row_size64;
+	uint64_t	data_size64;
+	uint64_t	pixel_count;
 	int			flip;
 	uint32_t	red_mask = 0;
 	uint32_t	green_mask = 0;
@@ -58,6 +62,9 @@ int	bmp_load_image(BmpTexture *out, const char *path)
 
 	if (fd == -1)
 		return 1;
+	file_size = lseek(fd, 0, SEEK_END);
+	if (file_size == (uint32_t)-1 || file_size < sizeof(header) || lseek(fd, 0, SEEK_SET) == (uint32_t)-1)
+		goto error;
 
 	rng_add_entropy(time_us()); // add entropy
 
@@ -68,9 +75,13 @@ int	bmp_load_image(BmpTexture *out, const char *path)
 
 	memcpy(&out->width, header + 18, sizeof(int));
 	memcpy(&height, header + 22, sizeof(int32_t));
+	if (out->width <= 0 || out->width > 4096 || height == INT_MIN)
+		goto error;
 
 	flip = (height > 0);
 	out->height = (height > 0) ? height : -height;
+	if (out->height <= 0 || out->height > 4096)
+		goto error;
 
 	out->bytes_per_pixel = header[28] / 8;
 	if (out->bytes_per_pixel != 3 && out->bytes_per_pixel != 4)
@@ -122,9 +133,15 @@ int	bmp_load_image(BmpTexture *out, const char *path)
 		}
 	}
 
-	row_size = out->width * out->bytes_per_pixel;
+	row_size64 = (uint64_t)(uint32_t)out->width * out->bytes_per_pixel;
+	if (row_size64 > UINT32_MAX - 3)
+		goto error;
+	row_size = (uint32_t)row_size64;
 	stride = (row_size + 3) & ~3;
-	data_size = stride * out->height;
+	data_size64 = (uint64_t)stride * (uint32_t)out->height;
+	if (data_size64 > UINT32_MAX || (uint64_t)starting_offset + data_size64 > file_size)
+		goto error;
+	data_size = (uint32_t)data_size64;
 
 	file_pixels = kmalloc(data_size);
 	if (!file_pixels)
@@ -145,7 +162,10 @@ int	bmp_load_image(BmpTexture *out, const char *path)
 		goto error;
 	}
 
-	out->pixels = kmalloc(out->width * out->height * sizeof(uint32_t));
+	pixel_count = (uint64_t)(uint32_t)out->width * (uint32_t)out->height;
+	if (pixel_count > UINT32_MAX / sizeof(uint32_t))
+		goto error;
+	out->pixels = kmalloc((uint32_t)(pixel_count * sizeof(uint32_t)));
 	if (!out->pixels)
 		goto error;
 

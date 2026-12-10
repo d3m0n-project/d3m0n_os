@@ -1,4 +1,5 @@
 OUT						= d3c
+.DEFAULT_GOAL				= all
 CXX						= g++
 CPP_FILES				= d3c.cpp \
 						  vc4asm.cpp
@@ -18,6 +19,8 @@ LIB_INSTALL_DIR			= /
 INSTALL_FOR_EVERYONE	= 0
 # make d3c contain sdk or not
 INCLUDE_SDK				?= 1
+VERSION_FILE				= VERSION
+D3C_BUILD_VERSION			?= $(shell cat "$(VERSION_FILE)")
 
 ifeq ($(INSTALL_FOR_EVERYONE),1)
 INSTALL_DIR				:= $(INSTALL_DIR_ROOT)
@@ -26,7 +29,9 @@ INSTALL_DIR				:= $(INSTALL_DIR_USER)
 endif
 
 SDK_HEADER_PATH			= $(INSTALL_DIR)/sdk
+
 CPP_FLAGS				= -Wall -Wextra -Werror -DINCLUDE_SDK=$(INCLUDE_SDK) \
+							-D D3C_BUILD_VERSION=$(D3C_BUILD_VERSION) \
 							-DLIB_PATH="\"$(INSTALL_DIR)\"" \
 							-MMD -MP
 CWD						= $(shell pwd)
@@ -44,11 +49,23 @@ vc4asm_CPP_FILES		= expr.cpp Inst.cpp Validator.cpp ReadBin.cpp WriteC.cpp \
 vc4asm_O_FILES			= $(addprefix $(vc4asm_OBJ_DIR)/,$(vc4asm_CPP_FILES:.cpp=.o))
 vc4asm_CXX_FLAGS		= -I$(vc4asm_SRC_DIR)
 
+# The compiler embeds this value into the command line it uses for SDK/app
+# compilation, so changing the version must rebuild both compiler objects.
+$(OBJ_DIR)/d3c.o: $(VERSION_FILE)
 
-all: install
+
+all: bump-version
+	@$(MAKE) install D3C_BUILD_VERSION=$$(cat "$(VERSION_FILE)")
+
+bump-version:
+	@current=$$(cat "$(VERSION_FILE)"); \
+		next=$$((current + 1)); \
+		printf '%s\n' "$$next" > "$(VERSION_FILE)"; \
+		sed -i "s/^#define D3C_SDK_BUILD_VERSION .*/#define D3C_SDK_BUILD_VERSION $$next/" sdk/lib/compiler_version.h; \
+		printf "\033[35mIncremented d3c build version: %s -> %s\033[0m\n" "$$current" "$$next"
 
 
-$(TEMP_D3C): $(TEMP_D3C_INPUTS)
+$(TEMP_D3C): $(TEMP_D3C_INPUTS) $(VERSION_FILE)
 	@$(MAKE) build OUT="$(TEMP_D3C)" OBJ_DIR="$(TEMP_OBJ_DIR)" INCLUDE_SDK=0
 	@printf "\033[35mFinished compiling temporary d3c!\033[0m\n"
 
@@ -144,6 +161,6 @@ fclean: clean
 re: fclean all
 
 
-.PHONY: all clean fclean re install remove build vc4asm sdk_build sdk_headers
+.PHONY: all bump-version clean fclean re install remove build vc4asm sdk_build sdk_headers
 
 -include $(D_FILES)

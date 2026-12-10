@@ -54,10 +54,10 @@ public:
 					float source_x = ((x + 0.5f) * icon_width / computed_width) - 0.5f;
 					if (source_x < 0)
 						source_x = 0;
-					
+
 					if (source_x > icon_width - 1)
 						source_x = (float)icon_width - 1;
-					
+
 					uint32_t x0 = (uint32_t)source_x;
 					uint32_t x1 = x0 + 1 < icon_width ? x0 + 1 : x0;
 					float fx = source_x - x0;
@@ -100,7 +100,7 @@ public:
 		}
 
 		display->draw_rect(this->computed_location.x, this->computed_location.y, this->computed_width, this->computed_height, this->bg_color);
-		
+
 		// load image into heap
 		if (!this->image_buf)
 			this->image_buf = image_read_to_buf(this->source.c_str(), &this->image_buf_size);
@@ -110,14 +110,14 @@ public:
 			fprintf(stderr, "Image: Could not find or read '%s' as image source!\n", this->source.c_str());
 			return;
 		}
-		
-		if (strcmp((char *)extension, (char *)"svg") == 0)
+
+		if (strcasecmp((char *)extension, (char *)"svg") == 0)
 		{
 			uint32_t color = ((this->color.value & 0xff000000) > 0)?this->color.value:0x00000000;
 			display->draw_svg_buff(this->computed_location.x, this->computed_location.y, this->computed_width, this->computed_height, (char *)this->image_buf, this->image_buf_size, color);
 			return;
 		}
-		else if (strcmp((char *)extension, (char *)"png") == 0)
+		else if (strcasecmp((char *)extension, (char *)"png") == 0)
 		{
 			int ret = display->draw_png(this->computed_location.x, this->computed_location.y, this->computed_width, this->computed_height, (char *)this->image_buf, this->image_buf_size, &this->png_cache);
 			if (ret == 1)
@@ -164,7 +164,7 @@ public:
 
 		if (icon_pixels)
 			free(icon_pixels);
-		
+
 		icon_pixels = pixels;
 		icon_width = width;
 		icon_height = height;

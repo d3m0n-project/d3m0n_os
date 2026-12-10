@@ -32,6 +32,22 @@
 #include "png.h"
 
 #define SVG_TOKEN_COUNT 1024
+#define SVG_MAX_GRADIENTS 16
+#define SVG_MAX_GRADIENT_STOPS 8
+
+typedef struct s_svg_gradient_stop
+{
+	double offset;
+	uint32_t color;
+} t_svg_gradient_stop;
+
+typedef struct s_svg_gradient
+{
+	char id[32];
+	double x1, y1, x2, y2;
+	unsigned stop_count;
+	t_svg_gradient_stop stops[SVG_MAX_GRADIENT_STOPS];
+} t_svg_gradient;
 
 typedef struct s_svg_ctx
 {
@@ -46,6 +62,8 @@ typedef struct s_svg_ctx
 	double a, b, cc, d, e, f;
 	int blend_overlay;
 	uint32_t override_color;
+	unsigned gradient_count;
+	t_svg_gradient gradients[SVG_MAX_GRADIENTS];
 } t_svg_ctx;
 
 static inline int svg_x(const t_svg_ctx *c, double v);
@@ -271,6 +289,120 @@ static inline uint32_t svg_color_attr(const t_svg_ctx *c, unsigned tag, const ch
 	return 0xff000000;
 }
 
+static inline double svg_percentage(const char *text)
+{
+	double value = svg_cnumber(text);
+	if (strstr(text, "%"))
+		value /= 100.0;
+	return value;
+}
+
+static inline int svg_gradient_for_tag(const t_svg_ctx *c, unsigned tag)
+{
+	char fill[64];
+	svg_attr_text(c, tag, "fill", fill, sizeof(fill));
+	if (!fill[0])
+		svg_style_text(c, tag, "fill", fill, sizeof(fill));
+	if (strncmp(fill, "url(#", 5) != 0)
+		return -1;
+	char id[32];
+	unsigned length = (unsigned)strlen(fill + 5);
+	if (length && fill[5 + length - 1] == ')')
+		length--;
+	if (length >= sizeof(id))
+		length = sizeof(id) - 1;
+	memcpy(id, fill + 5, length);
+	id[length] = 0;
+	for (unsigned i = 0; i < c->gradient_count; i++)
+		if (!strcmp(c->gradients[i].id, id))
+			return (int)i;
+	return -1;
+}
+
+static inline uint32_t svg_gradient_color(const t_svg_ctx *c, int gradient_index, int x, int y)
+{
+	if (gradient_index < 0 || (unsigned)gradient_index >= c->gradient_count)
+		return 0;
+	const t_svg_gradient *gradient = &c->gradients[gradient_index];
+	if (!gradient->stop_count)
+		return 0;
+	double px = (double)(x - c->x) / (c->w ? c->w : 1);
+	double py = (double)(y - c->y) / (c->h ? c->h : 1);
+	double dx = gradient->x2 - gradient->x1;
+	double dy = gradient->y2 - gradient->y1;
+	double length = dx * dx + dy * dy;
+	double position = length > 0 ? ((px - gradient->x1) * dx + (py - gradient->y1) * dy) / length : 0;
+	if (position <= gradient->stops[0].offset)
+		return gradient->stops[0].color;
+	for (unsigned i = 1; i < gradient->stop_count; i++)
+	{
+		if (position <= gradient->stops[i].offset)
+		{
+			const t_svg_gradient_stop *a = &gradient->stops[i - 1];
+			const t_svg_gradient_stop *b = &gradient->stops[i];
+			double span = b->offset - a->offset;
+			double t = span > 0 ? (position - a->offset) / span : 0;
+			if (t < 0) t = 0;
+			if (t > 1) t = 1;
+			uint32_t color = 0;
+			for (unsigned shift = 0; shift < 32; shift += 8)
+			{
+				int av = (a->color >> shift) & 0xff;
+				int bv = (b->color >> shift) & 0xff;
+				color |= ((uint32_t)(av + (bv - av) * t) & 0xff) << shift;
+			}
+			return color;
+		}
+	}
+	return gradient->stops[gradient->stop_count - 1].color;
+}
+
+static inline void svg_paint_pixel(t_svg_ctx *c, int gradient_index, int x, int y, uint32_t color)
+{
+	SVG_PIXEL(x, y, gradient_index >= 0 ? svg_gradient_color(c, gradient_index, x, y) : color);
+}
+
+static inline void svg_parse_gradients(t_svg_ctx *c)
+{
+	for (unsigned i = 0; i < c->count && c->gradient_count < SVG_MAX_GRADIENTS; i++)
+	{
+		if (c->tokens[i].type != SXML_STARTTAG ||
+			!svg_eq(c->buffer + c->tokens[i].startpos, c->tokens[i].endpos - c->tokens[i].startpos, "linearGradient"))
+			continue;
+		t_svg_gradient *gradient = &c->gradients[c->gradient_count];
+		memset(gradient, 0, sizeof(*gradient));
+		svg_attr_text(c, i, "id", gradient->id, sizeof(gradient->id));
+		char value[32];
+		svg_attr_text(c, i, "x1", value, sizeof(value)); gradient->x1 = svg_percentage(value);
+		svg_attr_text(c, i, "y1", value, sizeof(value)); gradient->y1 = svg_percentage(value);
+		svg_attr_text(c, i, "x2", value, sizeof(value)); gradient->x2 = svg_percentage(value);
+		svg_attr_text(c, i, "y2", value, sizeof(value)); gradient->y2 = svg_percentage(value);
+		unsigned end = c->count;
+		for (unsigned candidate = i + 1; candidate < c->count; candidate++)
+		{
+			if (c->tokens[candidate].type == SXML_ENDTAG &&
+				svg_eq(c->buffer + c->tokens[candidate].startpos,
+					c->tokens[candidate].endpos - c->tokens[candidate].startpos,
+					"linearGradient"))
+			{
+				end = candidate;
+				break;
+			}
+		}
+		for (unsigned j = i + 1; j < end && gradient->stop_count < SVG_MAX_GRADIENT_STOPS; j++)
+		{
+			if (c->tokens[j].type != SXML_STARTTAG ||
+				!svg_eq(c->buffer + c->tokens[j].startpos, c->tokens[j].endpos - c->tokens[j].startpos, "stop"))
+				continue;
+			t_svg_gradient_stop *stop = &gradient->stops[gradient->stop_count++];
+			svg_attr_text(c, j, "offset", value, sizeof(value)); stop->offset = svg_percentage(value);
+			stop->color = svg_color_attr(c, j, "stop-color");
+		}
+		if (gradient->id[0] && gradient->stop_count)
+			c->gradient_count++;
+	}
+}
+
 static inline uint32_t svg_fill_color(const t_svg_ctx *c, unsigned tag)
 {
 	uint32_t color = svg_color_attr(c, tag, "fill");
@@ -458,7 +590,7 @@ static inline void svg_transform_point(const t_svg_ctx *c, double x, double y, i
 	*px = c->x + (int)((c->a * x + c->cc * y + c->e - c->vx) * c->w / c->vw);
 	*py = c->y + (int)((c->b * x + c->d * y + c->f - c->vy) * c->h / c->vh);
 }
-static inline void svg_fill_polygon(t_svg_ctx *c, const int *px, const int *py, unsigned count, uint32_t color)
+static inline void svg_fill_polygon(t_svg_ctx *c, const int *px, const int *py, unsigned count, uint32_t color, int gradient_index)
 {
 	int *intersections = (int *)malloc(count * sizeof(*intersections));
 	if (!intersections)
@@ -504,7 +636,7 @@ static inline void svg_fill_polygon(t_svg_ctx *c, const int *px, const int *py, 
 			if (right > c->x + c->w)
 				right = c->x + c->w;
 			for (int x = left; x <= right; x++)
-				SVG_PIXEL(x, y, color);
+				svg_paint_pixel(c, gradient_index, x, y, color);
 		}
 	}
 	free(intersections);
@@ -596,7 +728,7 @@ static inline void svg_draw_path_contour(t_svg_ctx *c, const int *xs, const int 
 	if (count < 2)
 		return;
 	if (fill && count > 2)
-		svg_fill_polygon(c, xs, ys, count, fill);
+		svg_fill_polygon(c, xs, ys, count, fill, -1);
 	if (stroke)
 	{
 		for (unsigned i = 1; i < count; i++)
@@ -612,7 +744,7 @@ typedef struct s_svg_intersection
 	int direction;
 } t_svg_intersection;
 
-static inline void svg_fill_path_contours(t_svg_ctx *c, const int *xs, const int *ys, const unsigned *starts, const unsigned *counts, unsigned contours, uint32_t color, int even_odd)
+static inline void svg_fill_path_contours(t_svg_ctx *c, const int *xs, const int *ys, const unsigned *starts, const unsigned *counts, unsigned contours, uint32_t color, int even_odd, int gradient_index)
 {
 	unsigned total = 0;
 	for (unsigned i = 0; i < contours; i++) total += counts[i];
@@ -651,7 +783,8 @@ static inline void svg_fill_path_contours(t_svg_ctx *c, const int *xs, const int
 			unsigned crossings = 0;
 			while (i < n && intersections[i].x == crossing_x) { delta += intersections[i].direction; crossings++; i++; }
 			if (before)
-				for (int x = left < c->x ? c->x : left; x < crossing_x && x < c->x + c->w; x++) SVG_PIXEL(x, y, color);
+				for (int x = left < c->x ? c->x : left; x < crossing_x && x < c->x + c->w; x++)
+					svg_paint_pixel(c, gradient_index, x, y, color);
 			if (even_odd) inside ^= crossings & 1;
 			else winding += delta;
 			left = crossing_x;
@@ -662,6 +795,7 @@ static inline void svg_fill_path_contours(t_svg_ctx *c, const int *xs, const int
 
 static inline void svg_render_path(t_svg_ctx *c, unsigned tag, uint32_t fill, uint32_t stroke)
 {
+	int gradient_index = svg_gradient_for_tag(c, tag);
 	unsigned start, end;
 	if (!svg_attr_span(c, tag, "d", &start, &end) || start == end)
 		return;
@@ -742,7 +876,7 @@ static inline void svg_render_path(t_svg_ctx *c, unsigned tag, uint32_t fill, ui
 	}
 	if (count > contour_start) { contour_starts[contours] = contour_start; contour_counts[contours] = count - contour_start; contour_closed[contours++] = (unsigned char)closed; }
 	char fill_rule[32]; svg_attr_text(c, tag, "fill-rule", fill_rule, sizeof(fill_rule));
-	if (fill && contours) svg_fill_path_contours(c, xs, ys, contour_starts, contour_counts, contours, fill, svg_eq(fill_rule, (unsigned)strlen(fill_rule), "evenodd"));
+	if (fill && contours) svg_fill_path_contours(c, xs, ys, contour_starts, contour_counts, contours, fill, svg_eq(fill_rule, (unsigned)strlen(fill_rule), "evenodd"), gradient_index);
 	if (stroke)
 		for (unsigned i = 0; i < contours; i++) svg_draw_path_contour(c, xs + contour_starts[i], ys + contour_starts[i], contour_counts[i], contour_closed[i], 0, stroke, stroke_width);
 	free(xs); free(ys); free(contour_starts); free(contour_counts); free(contour_closed);
@@ -758,14 +892,51 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 	uint32_t stroke = svg_stroke_color(c, i);
 	if (!fill && !stroke)
 		return;
-	if (svg_eq(name, n, "rect"))
+	if (svg_eq(name, n, "text"))
+	{
+#ifdef __cplusplus
+		double x = 0, y = 0, size = 12;
+		svg_attr(c, i, "x", &x);
+		svg_attr(c, i, "y", &y);
+		svg_attr(c, i, "font-size", &size);
+		char text[128] = {0};
+		unsigned end = i + c->tokens[i].size + 1, length = 0;
+		for (unsigned j = i + 1; j < end && length + 1 < sizeof(text); j++)
+		{
+			if (c->tokens[j].type != SXML_CHARACTER)
+				continue;
+			unsigned count = c->tokens[j].endpos - c->tokens[j].startpos;
+			if (count > sizeof(text) - length - 1)
+				count = sizeof(text) - length - 1;
+			memcpy(text + length, c->buffer + c->tokens[j].startpos, count);
+			length += count;
+		}
+		text[length] = 0;
+		int text_x = svg_x(c, x), text_y = svg_y(c, y);
+		char anchor[32];
+		svg_attr_text(c, i, "text-anchor", anchor, sizeof(anchor));
+		if (!strcmp(anchor, "middle"))
+			text_x -= c->display->text_width((int)size, text) / 2;
+		c->display->draw_text_at(text_x, text_y, (int)size, text, fill);
+#endif
+	}
+	else if (svg_eq(name, n, "rect"))
 	{
 		svg_attr(c, i, "x", &a);
 		svg_attr(c, i, "y", &b);
 		svg_attr(c, i, "width", &d);
 		svg_attr(c, i, "height", &e);
 		if (fill)
-			SVG_RECT(svg_x(c, a), svg_y(c, b), svg_lenx(c, d), svg_leny(c, e), fill);
+		{
+			int gradient_index = svg_gradient_for_tag(c, i);
+			int x = svg_x(c, a), y = svg_y(c, b), width = svg_lenx(c, d), height = svg_leny(c, e);
+			if (gradient_index < 0)
+				SVG_RECT(x, y, width, height, fill);
+			else
+				for (int py = y; py < y + height; py++)
+					for (int px = x; px < x + width; px++)
+						svg_paint_pixel(c, gradient_index, px, py, fill);
+		}
 		if (stroke)
 		{
 			int x1 = svg_x(c, a), y1 = svg_y(c, b), x2 = x1 + svg_lenx(c, d), y2 = y1 + svg_leny(c, e);
@@ -781,7 +952,17 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 		svg_attr(c, i, "cy", &b);
 		svg_attr(c, i, "r", &d);
 		if (fill)
-			SVG_ELLIPSE(svg_x(c, a), svg_y(c, b), svg_lenx(c, d), svg_leny(c, d), fill, 1);
+		{
+			int gradient_index = svg_gradient_for_tag(c, i);
+			int cx = svg_x(c, a), cy = svg_y(c, b), rx = svg_lenx(c, d), ry = svg_leny(c, d);
+			if (gradient_index < 0)
+				SVG_ELLIPSE(cx, cy, rx, ry, fill, 1);
+			else
+				for (int py = cy - ry; py <= cy + ry; py++)
+					for (int px = cx - rx; px <= cx + rx; px++)
+						if (rx && ry && (long long)(px - cx) * (px - cx) * ry * ry + (long long)(py - cy) * (py - cy) * rx * rx <= (long long)rx * rx * ry * ry)
+							svg_paint_pixel(c, gradient_index, px, py, fill);
+		}
 		if (stroke)
 			SVG_ELLIPSE(svg_x(c, a), svg_y(c, b), svg_lenx(c, d), svg_leny(c, d), stroke, 0);
 	}
@@ -792,7 +973,17 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 		svg_attr(c, i, "rx", &d);
 		svg_attr(c, i, "ry", &e);
 		if (fill)
-			SVG_ELLIPSE(svg_x(c, a), svg_y(c, b), svg_lenx(c, d), svg_leny(c, e), fill, 1);
+		{
+			int gradient_index = svg_gradient_for_tag(c, i);
+			int cx = svg_x(c, a), cy = svg_y(c, b), rx = svg_lenx(c, d), ry = svg_leny(c, e);
+			if (gradient_index < 0)
+				SVG_ELLIPSE(cx, cy, rx, ry, fill, 1);
+			else
+				for (int py = cy - ry; py <= cy + ry; py++)
+					for (int px = cx - rx; px <= cx + rx; px++)
+						if (rx && ry && (long long)(px - cx) * (px - cx) * ry * ry + (long long)(py - cy) * (py - cy) * rx * rx <= (long long)rx * rx * ry * ry)
+							svg_paint_pixel(c, gradient_index, px, py, fill);
+		}
 		if (stroke)
 			SVG_ELLIPSE(svg_x(c, a), svg_y(c, b), svg_lenx(c, d), svg_leny(c, e), stroke, 0);
 	}
@@ -854,7 +1045,7 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 		if (count > 2 && svg_eq(name, n, "polygon"))
 		{
 			if (fill)
-				svg_fill_polygon(c, xs, ys, count, fill);
+				svg_fill_polygon(c, xs, ys, count, fill, svg_gradient_for_tag(c, i));
 			if (stroke)
 			{
 				unsigned stroke_width = svg_stroke_width(c, i);
@@ -880,7 +1071,7 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 
 static inline int svg_is_supported_tag(const char *name, unsigned length)
 {
-	return svg_eq(name, length, "svg") || svg_eq(name, length, "g") || svg_eq(name, length, "rect") || svg_eq(name, length, "circle") || svg_eq(name, length, "ellipse") || svg_eq(name, length, "line") || svg_eq(name, length, "polygon") || svg_eq(name, length, "polyline") || svg_eq(name, length, "image") || svg_eq(name, length, "path");
+	return svg_eq(name, length, "svg") || svg_eq(name, length, "g") || svg_eq(name, length, "rect") || svg_eq(name, length, "circle") || svg_eq(name, length, "ellipse") || svg_eq(name, length, "line") || svg_eq(name, length, "polygon") || svg_eq(name, length, "polyline") || svg_eq(name, length, "image") || svg_eq(name, length, "path") || svg_eq(name, length, "text");
 }
 
 static inline unsigned svg_skip_element(const t_svg_ctx *c, unsigned start, unsigned end)
@@ -1045,6 +1236,7 @@ SVG_FUNC void DISPLAY_FUNC(draw_svg_buff)(int x, int y, int w, int h, const char
 	c.f = 0;
 	c.blend_overlay = 0;
 	c.override_color = override_color;
+	c.gradient_count = 0;
 	for (unsigned i = 0; i < c.count; i++)
 		if (tokens[i].type == SXML_STARTTAG && svg_eq(buffer + tokens[i].startpos, tokens[i].endpos - tokens[i].startpos, "svg"))
 		{
@@ -1081,6 +1273,7 @@ SVG_FUNC void DISPLAY_FUNC(draw_svg_buff)(int x, int y, int w, int h, const char
 		c.vw = 100;
 	if (c.vh <= 0)
 		c.vh = 100;
+	svg_parse_gradients(&c);
 	svg_draw_tree(&c, 0, c.count);
 	free(tokens);
 }

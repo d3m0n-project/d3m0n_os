@@ -23,6 +23,11 @@ make -C compiler install INSTALL_FOR_EVERYONE=1
 See the [app development guide](../docs/d3c-app-development.md) for
 requirements, install details, and firmware integration.
 
+Each compiler build increments the build ID in `compiler/VERSION`. The ID is
+also copied into the installed SDK headers. Applications fail at compile time
+when the compiler and SDK build IDs differ, preventing an outdated compiler
+from silently producing incompatible applications.
+
 ## Create and build an app
 
 ```sh

@@ -14,7 +14,7 @@
 
 #define MAX_DESKTOP_APPS	128
 
-#define MAX_APP_NAME_WIDTH	(int)((ICON_WIDTH + ICONS_PADDING) / ICON_TEXT_SIZE)	
+#define MAX_APP_NAME_WIDTH	(int)((ICON_WIDTH + ICONS_PADDING) / ICON_TEXT_SIZE)
 
 
 
@@ -171,6 +171,39 @@ private:
 		}
 	}
 
+	void	load_wallpaper()
+	{
+		t_config_value configured = {};
+		char path[256] = "/wallpapers/";
+		const char *name = 0;
+
+		if (query_config("wallpaper", &configured) == 0 && configured.type == CONFIG_QUERY_STRING)
+			name = configured.value.string;
+
+		if (name && name[0])
+		{
+			size_t length = strlen(path);
+			size_t name_length = strlen(name);
+			const char *suffix = strstr(name, ".") ? "" : ".svg";
+			size_t suffix_length = strlen(suffix);
+			if (length + name_length + suffix_length + 1 < sizeof(path))
+			{
+				memcpy(path + length, name, name_length);
+				memcpy(path + length + name_length, suffix, suffix_length + 1);
+				int fd = open(path, O_READ);
+				if (fd >= 0)
+				{
+					close(fd);
+					wallpaper.source = path;
+					return;
+				}
+			}
+		}
+
+		fprintf(stderr, "launcher: wallpaper '%s' unavailable, using default.bmp\n", name ? name : "(unset)");
+		wallpaper.source = "/wallpapers/default.bmp";
+	}
+
 public:
 	char	*self_path;
 
@@ -184,8 +217,7 @@ public:
 		// wallpaper
 		wallpaper.width = this->width;
 		wallpaper.height = this->height;
-		wallpaper.source = "/wallpapers/default.svg";
-
+		load_wallpaper();
 		this->add_control(&wallpaper);
 
 		// load all apps

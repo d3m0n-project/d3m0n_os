@@ -15,6 +15,9 @@
 #define kernel_user_stack_offset	OFFSETOF(t_process, user_stack)
 
 #define USER_HEAP_RESERVED			0x03200000
+#define USER_VADDR_MIN			0x02000000
+#define USER_VADDR_MAX			0x1F000000
+#define MAX_USER_IMAGE_SIZE		0x04000000
 #define USER_HEAP_MAX(proc)			((proc)->heap_start + USER_HEAP_RESERVED)
 #define KERNEL_STACK_PAGES			16
 #define USER_STACK_PAGES			32
@@ -116,6 +119,8 @@ void					scheduler_remove(t_process *p);
 void					process_exit_current(uint32_t status_code);
 void					process_reap_retired(void);
 void					process_retire(t_process *p);
+void					*alloc_pages(size_t pages);
+void					free_pages(void *address, size_t pages);
 void					mmu_switch_current(void);
 
 void					process_list(void);

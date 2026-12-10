@@ -22,7 +22,7 @@ void	*alloc_pages(size_t pages)
 	return (void *)aligned;
 }
 
-static void	free_pages(void *address, size_t pages)
+void	free_pages(void *address, size_t pages)
 {
 	if (address && pages)
 		kfree(*(void **)((uintptr_t)address + pages * PAGE_SIZE));
@@ -54,8 +54,8 @@ void process_reap_retired(void)
 		}
 		else
 			address_space_destroy(&p->address_space);
-		if (p->surface_snapshot) kfree((void *)(uintptr_t)p->surface_snapshot);
-		if (p->surface_addr) kfree((void *)(uintptr_t)p->surface_addr);
+		if (p->surface_snapshot) free_pages((void *)(uintptr_t)p->surface_snapshot, (p->surface_size + PAGE_SIZE - 1) / PAGE_SIZE);
+		if (p->surface_addr) free_pages((void *)(uintptr_t)p->surface_addr, (p->surface_size + PAGE_SIZE - 1) / PAGE_SIZE);
 		if (p->image_allocation) kfree(p->image_allocation);
 		if (p->user_stack) free_pages(p->user_stack, USER_STACK_PAGES);
 		if (p->kernel_stack) free_pages(p->kernel_stack, KERNEL_STACK_PAGES);
@@ -382,6 +382,11 @@ void 	process_exit_current(uint32_t status_code)
 	{
 		if (exiting->fds[i].file.first_cluster)
 			fat32_close(&exiting->fds[i].file);
+	}
+	for (int i = 0; i < 3; i++)
+	{
+		if (exiting->stdio_redirected[i] && exiting->stdio_fds[i].file.first_cluster)
+			fat32_close(&exiting->stdio_fds[i].file);
 	}
 
 	scheduler_remove(exiting);

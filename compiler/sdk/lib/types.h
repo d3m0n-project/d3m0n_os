@@ -1,6 +1,12 @@
 #ifndef TYPES_H
 #define TYPES_H
 
+#include "compiler_version.h"
+
+#if !defined(KERNEL_VERSION) && defined(D3C_COMPILER_BUILD_VERSION) && D3C_COMPILER_BUILD_VERSION != D3C_SDK_BUILD_VERSION
+	#error "d3c compiler and SDK build versions do not match; rebuild/reinstall d3c"
+#endif
+
 #ifdef __cplusplus
 #include "exception"
 

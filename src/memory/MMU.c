@@ -284,8 +284,20 @@ static uint32_t	*ensure_l2(uint32_t *l1, uint32_t address)
 	table = alloc_l2_table();
 	if (!table)
 		return 0;
-	for (unsigned i = 0; i < L2_ENTRIES; ++i)
-		table[i] = 0;
+	if ((l1[index] & 3u) == SECTION)
+	{
+		uint32_t section = l1[index] & 0xFFF00000u;
+		uint32_t ap = (l1[index] >> 10) & 3u;
+		uint32_t page_ap = ap == 3 ? L2_AP_PRIV_RW_USER_RW : L2_AP_PRIV_RW_USER_NONE;
+		uint32_t xn = (l1[index] & XN) ? 1 : 0;
+		for (unsigned i = 0; i < L2_ENTRIES; ++i)
+			table[i] = small_page_descriptor(section + i * MMU_PAGE_SIZE, page_ap, (l1[index] & CACHEABLE) != 0, (l1[index] & BUFFERABLE) != 0, xn);
+	}
+	else
+	{
+		for (unsigned i = 0; i < L2_ENTRIES; ++i)
+			table[i] = 0;
+	}
 	l1[index] = coarse_descriptor((uint32_t)(uintptr_t)table);
 	return table;
 }
@@ -313,8 +325,7 @@ static int	map_range(uint32_t *l1, uintptr_t vaddr, uintptr_t paddr, size_t size
 			return 1;
 		if (old & 3u)
 		{
-			/* A page shared with a kernel-only range must stay kernel-only. */
-			if (old_ap == default_ap || ap == default_ap)
+			if (ap == default_ap)
 			{
 				merged_ap = default_ap;
 				merged_xn = 1;
@@ -402,7 +413,7 @@ int	mmu_map_user_range(t_address_space *space, void *address, size_t size, int w
 	uint32_t ap = writable ? L2_AP_PRIV_RW_USER_RW : L2_AP_PRIV_RO_USER_RO;
 	uintptr_t addr = (uintptr_t)address;
 
-	if (!space || !space->l1)
+	if (!space || !space->l1 || !address || !size || ((uintptr_t)address & (MMU_PAGE_SIZE - 1)) || (size & (MMU_PAGE_SIZE - 1)))
 		return 1;
 	return map_range(space->l1, addr, addr, size, ap, executable ? 0 : 1);
 }
@@ -411,7 +422,7 @@ int	mmu_map_kernel_range(t_address_space *space, void *address, size_t size)
 {
 	uintptr_t addr = (uintptr_t)address;
 
-	if (!space || !space->l1)
+	if (!space || !space->l1 || !address || !size || ((uintptr_t)address & (MMU_PAGE_SIZE - 1)) || (size & (MMU_PAGE_SIZE - 1)))
 		return 1;
 	return map_range(space->l1, addr, addr, size, L2_AP_PRIV_RW_USER_NONE, 1);
 }
@@ -445,10 +456,18 @@ t_address_space	address_space_create(void *image_ptr, size_t size, uint32_t vadd
 {
 	uint32_t	*proc_mmu_table = alloc_l1_table();
 	uintptr_t	image = (uintptr_t)image_ptr;
+	uint64_t	image_end;
+	uint32_t	clear_start;
+	uint32_t	clear_end;
 	if (!proc_mmu_table)
 		return (t_address_space){0};
 	for (unsigned i = 0; i < 528; ++i)
 		proc_mmu_table[i] = mmu_table[i];
+	image_end = (uint64_t)vaddr_base + size;
+	clear_start = vaddr_base & ~(uint32_t)0xFFFFF;
+	clear_end = (uint32_t)((image_end + 0xFFFFF) & ~(uint64_t)0xFFFFF);
+	for (uint32_t address = clear_start; address < clear_end; address += 0x100000)
+		proc_mmu_table[address >> 20] = 0;
 	
 	// Check if we have any allocated sections
 	int has_allocated_sections = 0;

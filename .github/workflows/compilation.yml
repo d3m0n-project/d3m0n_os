@@ -15,5 +15,11 @@ jobs:
     - uses: actions/checkout@v4
     - name: dependencies install
       run: sudo apt install gcc-arm-none-eabi -y
-    - name: make
-      run: make
+    - name: host regression tests
+      run: python3 -m unittest discover -s tests -v
+    - name: install compiler
+      run: make -C compiler
+    - name: expose compiler
+      run: echo "$HOME/com.ares" >> "$GITHUB_PATH"
+    - name: build kernel and applications
+      run: make BUILD_APPS=1 USE_ADMIN=0

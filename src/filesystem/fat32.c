@@ -908,6 +908,8 @@ FAT32_File	fat32_open(const char *path)
 			comp_len++;
 		}
 		comp[comp_len] = '\0';
+		if (path[comp_len] && path[comp_len] != '/')
+			return file;
 
 		if (comp_len == 0)
 			return file;
@@ -954,6 +956,8 @@ FAT32_File fat32_create(const char *path)
 			comp_len++;
 		}
 		comp[comp_len] = '\0';
+		if (remaining[comp_len] && remaining[comp_len] != '/')
+			return file;
 
 		if (comp_len == 0)
 			return file;
@@ -1071,6 +1075,8 @@ FAT32_File	fat32_mkdir(const char *path)
 			comp_len++;
 		}
 		comp[comp_len] = '\0';
+		if (remaining[comp_len] && remaining[comp_len] != '/')
+			return (dir);
 		if (comp_len == 0)
 			return (dir);
 		if (remaining[comp_len] == '\0')

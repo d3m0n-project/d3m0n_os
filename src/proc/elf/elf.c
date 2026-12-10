@@ -269,14 +269,14 @@ static int load_image_bounds(char *file_buf, uint32_t file_size, elf_header_32 *
 			uint32_t memsz = u32(ph.MEMORYSIZE);
 			uint64_t end_vaddr;
 
-			if (memsz == 0 || filesz > memsz)
+			if (memsz == 0 || filesz > memsz || vaddr < USER_VADDR_MIN)
 				return (1);
 			if ((uint64_t)offset + (uint64_t)filesz > (uint64_t)file_size)
 				return (1);
 			if (vaddr < min_vaddr)
 				min_vaddr = vaddr;
 			end_vaddr = (uint64_t)vaddr + (uint64_t)memsz;
-			if (end_vaddr > (uint64_t)0xFFFFFFFFU)
+			if (end_vaddr > USER_VADDR_MAX)
 				return 1;
 			if (end_vaddr > (uint64_t)max_vaddr)
 				max_vaddr = (uint32_t)end_vaddr;
@@ -353,11 +353,11 @@ static void	set_initial_user_args(t_process *proc, const char *path, const char 
 	path_len = strlen(path) + 1;
 
 	argc = 1 + (size_t)original_argv_len;
-	args_size = path_len;
+	args_size = path_len + ((4 - (path_len & 3)) & 3);
 	for (i = 0; i < (size_t)original_argv_len; i++)
-		args_size += strlen(original_argv[i]) + 1;
+		args_size += strlen(original_argv[i]) + 1 + ((4 - ((strlen(original_argv[i]) + 1) & 3)) & 3);
 
-	if (args_size + (argc + 2) * sizeof(uint32_t) > USER_STACK_PAGES * PAGE_SIZE)
+	if ((uint64_t)args_size + (uint64_t)(argc + 2) * sizeof(uint32_t) + 8 > USER_STACK_PAGES * PAGE_SIZE)
 		return;
 
 	sp = stack_top;
@@ -464,7 +464,15 @@ t_process	*elf_to_proc(char *elf_path, const char **argv, int argv_len)
 		log("ELF: Invalid PT_LOAD layout '%s'\n", LOG_ERROR, elf_path);
 		return (0);
 	}
-	size_t	image_size = (size_t)(max_vaddr - min_vaddr) + USER_HEAP_RESERVED + 8;
+	uint64_t image_total = (uint64_t)(max_vaddr - min_vaddr) + USER_HEAP_RESERVED + 8;
+	size_t image_size;
+	if (max_vaddr - min_vaddr > MAX_USER_IMAGE_SIZE || image_total > UINT32_MAX - 0x1FFF)
+	{
+		kfree(file_buf);
+		log("ELF: User image is too large '%s'\n", LOG_ERROR, elf_path);
+		return 0;
+	}
+	image_size = (size_t)image_total;
 	image_allocation = calloc(image_size + 0x1FFF, 1);
 	if (!image_allocation)
 	{

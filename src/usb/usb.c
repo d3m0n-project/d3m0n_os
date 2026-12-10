@@ -560,8 +560,8 @@ static void	usb_parse_config(uint8_t *buf, uint16_t len, usb_device_t *dev)
 					g_mouse.endpoint = endpoint->bEndpointAddress & 0x0f;
 					g_mouse.interval = endpoint->bInterval;
 					g_mouse.mps = endpoint->wMaxPacketSize & 0x7ff;
-					if (g_mouse.mps == 0)
-						g_mouse.mps = 4;
+					if (g_mouse.mps == 0 || g_mouse.mps > sizeof(g_mouse_report))
+						g_mouse.mps = sizeof(g_mouse_report);
 					log("USB: mouse interrupt IN ep=%u mps=%u interval=%u\n", LOG_INFO | LOG_INDENT, (unsigned int)g_mouse.endpoint, (unsigned int)g_mouse.mps, (unsigned int)g_mouse.interval);
 				}
 				if (!g_keyboard.present && keyboard_interface != 0xff && current_interface == keyboard_interface && current_protocol == USB_HID_KEYBOARD)
@@ -573,8 +573,8 @@ static void	usb_parse_config(uint8_t *buf, uint16_t len, usb_device_t *dev)
 					g_keyboard.endpoint = endpoint->bEndpointAddress & 0x0f;
 					g_keyboard.interval = endpoint->bInterval;
 					g_keyboard.mps = endpoint->wMaxPacketSize & 0x7ff;
-					if (g_keyboard.mps == 0)
-						g_keyboard.mps = 8;
+					if (g_keyboard.mps == 0 || g_keyboard.mps > sizeof(g_keyboard_report))
+						g_keyboard.mps = sizeof(g_keyboard_report);
 					g_keyboard.has_report = 0;
 					log("USB: keyboard interrupt IN ep=%u mps=%u interval=%u\n", LOG_INFO | LOG_INDENT, (unsigned int)g_keyboard.endpoint, (unsigned int)g_keyboard.mps, (unsigned int)g_keyboard.interval);
 				}

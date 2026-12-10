@@ -39,6 +39,12 @@ not suitable for the standard app workflow. Re-running `make -C compiler`
 rebuilds and installs the compiler. `make -C compiler remove` removes its
 installed executable.
 
+The compiler build ID is incremented each time the default `make -C compiler`
+target rebuilds and installs `d3c`. `d3c --version` displays the active build
+ID. If an application is compiled with a compiler whose ID does not match the
+installed SDK headers, compilation stops with an explicit mismatch error;
+rebuild and reinstall `d3c` to synchronize them.
+
 ## Initialize a project
 
 Choose a working directory and initialize a project there:

@@ -20,6 +20,10 @@ using namespace std;
 	#define LIB_PATH "None"
 #endif
 
+#ifndef D3C_BUILD_VERSION
+	#define D3C_BUILD_VERSION 0
+#endif
+
 #if INCLUDE_SDK == 1
 extern "C"
 {
@@ -140,6 +144,7 @@ int main(int argc, char **argv)
 		if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0)
 		{
 			cout << "d3c: the official d3m0n os compiler" << endl;
+			cout << "\033[30m" << "\tBUILD VERSION:    " << "\033[0m" << D3C_BUILD_VERSION << endl;
 			cout << "\033[30m" << "	SDK LOADED:       " << "\033[0m" << (INCLUDE_SDK?"\033[32mYes":"\033[31mNo") << "\033[0m" << endl;
 			cout << "\033[30m" << "	SDK PATH:         " << "\033[0m" << LIB_PATH << "/sdk/" << endl;
 			cout << "\033[30m" << "	TEMPLATE PATH:    " << "\033[0m" << LIB_PATH << "/template/" << endl;
@@ -215,6 +220,7 @@ int main(int argc, char **argv)
 	arguments.emplace_back("-fpic");
 	arguments.emplace_back("-fpie");
 	arguments.emplace_back("-mcpu=arm1176jzf-s");
+	arguments.emplace_back("-DD3C_COMPILER_BUILD_VERSION=" + to_string(D3C_BUILD_VERSION));
 	//arguments.emplace_back("-O2"); // TODO: handle optimizations
 	#if INCLUDE_SDK == 1
 	arguments.emplace_back("-I" + (string)LIB_PATH + "/sdk");
