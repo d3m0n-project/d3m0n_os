@@ -102,7 +102,7 @@ static int user_range_accessible(t_process *proc, uint32_t user_ptr, uint32_t le
 			return 0;
 		uint32_t *l2 = (uint32_t *)(uintptr_t)(l1 & 0xFFFFFC00u);
 		uint32_t descriptor = l2[(address >> 12) & 0xffu];
-		if ((descriptor & 3u) != 2u || (descriptor & (3u << 4)) != (3u << 4))
+		if (!(descriptor & 2u) || (descriptor & (3u << 4)) != (3u << 4))
 			return 0;
 	}
 	return 1;

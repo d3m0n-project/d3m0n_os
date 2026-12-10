@@ -22,7 +22,7 @@ extern "C" int	main(int argc, char **argv)
 		MainWindow	window(argv[0]);
 		Application::run(window);
 	}
-	catch (exception &e)
+	catch (const exception &e)
 	{
 		fprintf(stderr, "\033[31mERROR\033[0m: An error occured while running app: \n");
 		fprintf(stderr, "       >>> \033[31;1m%s\033[0m\n", e.what());

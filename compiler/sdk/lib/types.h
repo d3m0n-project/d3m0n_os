@@ -132,7 +132,7 @@ public:
 	}
 
 	/** @brief Returns the exception message. */
-	const char* what() {
+	const char* what() const noexcept override {
 		return this->value;
 	}
 };

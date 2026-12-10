@@ -20,7 +20,7 @@ public:
 	ColorValueException(string val) : value(val) {}
 
 	/** @brief Returns the exception message. */
-	const char* what() {
+	const char* what() const noexcept override {
 		return "Invalid color value";
 	}
 };

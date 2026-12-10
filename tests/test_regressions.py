@@ -19,6 +19,10 @@ class RegressionTests(unittest.TestCase):
         source = self.read("compiler/sdk/lib/types.h")
         self.assertIn("D3C_COMPILER_BUILD_VERSION != D3C_SDK_BUILD_VERSION", source)
 
+    def test_application_exceptions_preserve_their_message(self):
+        source = self.read("compiler/sdk/lib/types.h")
+        self.assertIn("what() const noexcept override", source)
+
     def test_elf_loader_restricts_user_image(self):
         source = self.read("src/proc/elf/elf.c")
         self.assertIn("USER_VADDR_MIN", source)
