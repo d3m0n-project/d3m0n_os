@@ -73,6 +73,10 @@ private:
 		int index = app_count;
 		int col = index % ICONS_PER_ROW;
 		int row = index / ICONS_PER_ROW;
+		int window_width = this->width.get();
+		int column_left = col * window_width / ICONS_PER_ROW;
+		int column_right = (col + 1) * window_width / ICONS_PER_ROW;
+		int column_width = column_right - column_left;
 
 		t_app_icon *app = &app_slots[index];
 		Rect *touch_area = &app->touch_area;
@@ -82,10 +86,10 @@ private:
 		// touch area
 		touch_area->name = path;
 
-		touch_area->width = Size(ICON_WIDTH);
+		touch_area->width = Size(column_width);
 		touch_area->height = Size(ICON_HEIGHT);
 		touch_area->location = Point(
-			ICONS_PADDING + col * (ICON_WIDTH + ICONS_PADDING),
+			column_left,
 			ICONS_PADDING + row * (ICON_HEIGHT + ICONS_PADDING)
 		);
 		touch_area->on_click = [this](event_t *event, Control *target)
@@ -95,7 +99,7 @@ private:
 
 		// application icon
 		icon->location = Point(
-			(ICON_WIDTH - ICON_IMAGE_SIZE) / 2,
+			(column_width - ICON_IMAGE_SIZE) / 2,
 			0
 		);
 
@@ -110,7 +114,7 @@ private:
 		}
 
 		// app name
-		text->location = Point(0, ICON_IMAGE_SIZE + 3);
+		text->location = Point((column_width - ICON_WIDTH) / 2, ICON_IMAGE_SIZE + 3);
 		text->width = Size(ICON_WIDTH);
 		text->height = Size(ICON_TEXT_SIZE * 2);
 
@@ -173,6 +177,7 @@ private:
 
 	void	load_wallpaper()
 	{
+		wallpaper.invalidate_source();
 		t_config_value configured = {};
 		char path[256] = "/wallpapers/";
 		const char *name = 0;
@@ -200,8 +205,8 @@ private:
 			}
 		}
 
-		fprintf(stderr, "launcher: wallpaper '%s' unavailable, using default.bmp\n", name ? name : "(unset)");
-		wallpaper.source = "/wallpapers/default.bmp";
+		fprintf(stderr, "launcher: wallpaper '%s' unavailable, using default.svg\n", name ? name : "(unset)");
+		wallpaper.source = "/wallpapers/default.svg";
 	}
 
 public:
@@ -235,6 +240,8 @@ public:
 		// wait for proc to stop
 		while (pstate(pid) != PROC_ZOMBIE)
 			__asm__ volatile("wfi");
+
+		load_wallpaper();
 	}
 
 	void draw() override

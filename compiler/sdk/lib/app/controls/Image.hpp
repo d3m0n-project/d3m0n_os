@@ -28,6 +28,24 @@ public:
 		this->color = Color(0, 0, 0, 0);
 	}
 
+	/** @brief Discards decoded source data so the next draw reloads the current path. */
+	void	invalidate_source(void)
+	{
+		if (image_buf)
+		{
+			free(image_buf);
+			image_buf = 0;
+		}
+		image_buf_size = 0;
+		if (png_cache.pixels)
+		{
+			free(png_cache.pixels);
+			png_cache.pixels = 0;
+		}
+		png_cache.image_width = 0;
+		png_cache.image_height = 0;
+	}
+
 	/** @brief Draws this control and, where applicable, its child controls. */
 	void	draw(Display *display) override
 	{
