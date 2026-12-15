@@ -1,8 +1,8 @@
 <div align="center">
-	<h1 align="center">
-		<img src="https://avatars.githubusercontent.com/u/136185636?s=40&u=76e3b4569d8be273bb0358ae3c71fcdf7c7b2d6b&v=4" alt="project_icon">
-		d3m0n os (c) 2026 4re5 group
-	</h1>
+	<div style="display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 12px;">
+	  <img height="75" src="https://github.com/d3m0n-project/.github/blob/main/icon.png?raw=true" alt="project_icon">
+	  <h1>d3m0n os (c) 2026 4re5 group</h1>
+	</div>
 	<p>
 		Official firmware for the d3m0n devices.
 	</p>
