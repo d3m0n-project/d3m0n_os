@@ -14,7 +14,12 @@ private:
 	size_t			image_buf_size = 0;
 	bool			inline_svg = false;
 
-	t_png_cache		png_cache = {.image_width=0, .image_height=0, .pixels=0};
+	t_png_cache		png_cache = {
+		.image_width = 0,
+		.image_height = 0,
+		.pixels = 0,
+		.alpha_class = PNG_ALPHA_UNKNOWN
+	};
 	uint32_t		*icon_pixels = 0;
 	uint32_t		icon_width = 0;
 	uint32_t		icon_height = 0;
@@ -44,6 +49,7 @@ public:
 		}
 		png_cache.image_width = 0;
 		png_cache.image_height = 0;
+		png_cache.alpha_class = 0;
 	}
 
 	/** @brief Draws this control and, where applicable, its child controls. */

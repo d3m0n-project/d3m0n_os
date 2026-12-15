@@ -61,6 +61,7 @@ _start:
 	/* H616 boots with its vector base controlled by the firmware. */
 	mcr p15, 0, r0, c12, c0, 0
 	isb
+#if !D3M0N_QEMU_VIRTIO_GPU
 	mov r1, #0
 	mov r2, #64
 
@@ -69,6 +70,7 @@ copy_vectors:
 	strb r3, [r1], #1
 	subs r2, r2, #1
 	bne copy_vectors
+#endif
 
 stack_setup:
 	ldr	r0, =stack_top
@@ -134,9 +136,17 @@ secondary_core_hang:
 
 # exception handlers
 undefined_handler:
+    sub lr, lr, #4
     stmfd sp!, {r0-r12, lr}
 
     mrs r0, spsr
+    tst r0, #0x20
+    ldrne lr, [sp, #52]
+    subne lr, lr, #2
+    strne lr, [sp, #52]
+    ldreq lr, [sp, #52]
+    subeq lr, lr, #4
+    streq lr, [sp, #52]
     stmfd sp!, {r0}
 
     mov r1, #0

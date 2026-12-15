@@ -78,7 +78,11 @@ void	check_stack_canary(t_process *p)
 void	prepare_initial_stack(t_process *p, void (*entry)(void))
 {
 	uint32_t *stack;
+	uint32_t entry_address;
+	uint32_t instruction_state;
 
+	entry_address = (uint32_t)(uintptr_t)entry;
+	instruction_state = (entry_address & 1u) ? (1u << 5) : 0;
 	stack = (uint32_t *)p->kernel_stack + (KERNEL_STACK_PAGES * PAGE_SIZE / sizeof(uint32_t));
 	stack -= IRQ_FRAME_WORDS;
 	
@@ -86,14 +90,14 @@ void	prepare_initial_stack(t_process *p, void (*entry)(void))
 	
 
 	if (p->mode == PROCESS_USER)
-		stack[0] = 0x10;
+		stack[0] = 0x10 | instruction_state;
 	else
-		stack[0] = 0x53;
+		stack[0] = 0x53 | instruction_state;
 
 	for (int i = 1; i <= 13; i++)
 		stack[i] = 0;
 
-	stack[14] = (uint32_t)entry;
+	stack[14] = entry_address & ~1u;
 
 	p->irq_sp = (uint32_t)stack;
 	p->user_lr = 0;
@@ -343,9 +347,10 @@ void 	process_exit_current(uint32_t status_code)
 		return;
 	}
 
-	if (status_code >= (uint32_t)-6)
+	if (status_code >= (uint32_t)-7)
 	{
-		log("Crashed '%s' due to a %s\n", LOG_ERROR, exiting->proc_name, get_exception_name(-status_code));
+		uint32_t exception_id = status_code == (uint32_t)-7 ? 0 : (uint32_t)-status_code;
+		log("Crashed '%s' due to a %s\n", LOG_ERROR, exiting->proc_name, get_exception_name(exception_id));
 		exiting->state = PROC_CRASHED;
 	}
 	else

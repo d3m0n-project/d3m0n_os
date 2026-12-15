@@ -47,7 +47,8 @@ int					draw_png(int x, int y, int w, int h, const char *path);
 uintptr_t			get_fb_addr(int *pitch);
 
 void				draw_text(int x, int y, int w, int h, const char *text, uint32_t color, t_font	*font);
-void				display_present_region(int x, int y, int w, int h, const uint32_t *pixels);
+int					display_present_region(int x, int y, int w, int h, const uint32_t *pixels);
+int					display_present(void);
 void				draw_text_at(int x, int y, int font_size, const char *text, uint32_t color, t_font *font);
 int					load_font(const char *path, t_font	*out);
 void				free_font(t_font *font);

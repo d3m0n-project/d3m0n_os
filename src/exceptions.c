@@ -170,7 +170,21 @@ void	kernel_panic(ExceptionFrame *frame, uint32_t exception_id)
 		log("FAULT OPERATION:   %s\n", log_level | LOG_INDENT, ((dfsr & (1u << 11)) != 0)?"WRITE":"READ");
 	}
 	if (exception_id == 0)
-		log("INSTRUCTION:       0x%X\n", log_level | LOG_INDENT, *(uint32_t *)frame->pc);
+	{
+		if (frame->cpsr & (1u << 5))
+		{
+			uint16_t *instruction = (uint16_t *)frame->pc;
+			uint16_t first = instruction[0];
+			if ((first & 0xF800u) >= 0xE800u)
+				log("INSTRUCTION:       0x%04X%04X (Thumb-2)\n",
+					log_level | LOG_INDENT, first, instruction[1]);
+			else
+				log("INSTRUCTION:       0x%04X (Thumb)\n",
+					log_level | LOG_INDENT, first);
+		}
+		else
+			log("INSTRUCTION:       0x%X (ARM)\n", log_level | LOG_INDENT, *(uint32_t *)frame->pc);
+	}
 
 
 	uart_print("\n");
@@ -188,7 +202,7 @@ void	kernel_panic(ExceptionFrame *frame, uint32_t exception_id)
 		log("DEBUG TIPS: Use this command to view where the crash append in your program:\n	>> arm-none-eabi-objdump -d rootfs/programs/bin/my_program --start-address=0x%X --stop-address=0x%X\n", LOG_INFO, frame->pc - (0x4 * DEBUG_OBJDUMP_NB_LINES), frame->pc + (0x4 * DEBUG_OBJDUMP_NB_LINES));
 		#endif
 		// kill crashed process
-		process_exit_current((uint32_t)(-1 * exception_id)); // TODO: check if current_proc is valid to avoid corruption + crash
+		process_exit_current(exception_id ? (uint32_t)(-1 * (int32_t)exception_id) : (uint32_t)-7);
 	}
 	while (1) asm volatile("wfi"); // just in case
 }

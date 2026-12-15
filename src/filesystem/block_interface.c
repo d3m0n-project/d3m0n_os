@@ -1,10 +1,30 @@
 #include "filesystem/filesystem.h"
 #include "peripheral/peripheral.h"
 #include "time.h"
+#if D3M0N_QEMU_VIRTIO_GPU
+#include "peripheral/virtio_block.h"
+#endif
 
 #define EMMC_BASE		PLATFORM_EMMC_BASE
 
-#if D3M0N_QEMU
+#if D3M0N_QEMU_VIRTIO_GPU
+
+int sd_init(void)
+{
+	return virtio_block_init();
+}
+
+int block_read_multi(uint32_t lba, uint32_t count, uint8_t *buffer)
+{
+	return virtio_block_read(lba, count, buffer);
+}
+
+int block_write_multi(uint32_t lba, uint32_t count, const uint8_t *buffer)
+{
+	return virtio_block_write(lba, count, buffer);
+}
+
+#elif D3M0N_QEMU
 
 #define CMD0			0
 #define CMD2			2

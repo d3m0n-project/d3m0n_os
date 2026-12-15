@@ -24,6 +24,10 @@ using namespace std;
 	#define D3C_BUILD_VERSION 0
 #endif
 
+#ifndef GPU_ACCELERATION
+	#define GPU_ACCELERATION 0
+#endif
+
 #if INCLUDE_SDK == 1
 extern "C"
 {
@@ -221,8 +225,9 @@ int main(int argc, char **argv)
 	arguments.emplace_back("-fpie");
 	arguments.emplace_back("-mcpu=cortex-a53");
 	arguments.emplace_back("-marm");
+	arguments.emplace_back("-DGPU_ACCELERATION=" + to_string(GPU_ACCELERATION));
 	arguments.emplace_back("-DD3C_COMPILER_BUILD_VERSION=" + to_string(D3C_BUILD_VERSION));
-	//arguments.emplace_back("-O2"); // TODO: handle optimizations
+	arguments.emplace_back("-O2");
 	#if INCLUDE_SDK == 1
 	arguments.emplace_back("-I" + (string)LIB_PATH + "/sdk");
 	#endif

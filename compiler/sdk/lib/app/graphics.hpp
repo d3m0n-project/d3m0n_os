@@ -10,6 +10,10 @@
 #include <exception>
 #include "app/parsing/png.h"
 
+#ifndef GPU_ACCELERATION
+#define GPU_ACCELERATION 0
+#endif
+
 using namespace std;
 
 
@@ -18,6 +22,12 @@ class Display
 {
 private:
 	t_font	main_font;
+	int		dirty_valid = 0;
+	int		dirty_x = 0;
+	int		dirty_y = 0;
+	int		dirty_w = 0;
+	int		dirty_h = 0;
+	int		dirty_tracking_used = 0;
 
 	void	draw_ellipse_points(int cx, int cy, int x, int y, uint32_t color)
 	{
@@ -41,8 +51,77 @@ public:
 			throw AppException("Could not initialize display surface!");
 	}
 
-	/** @brief Submits the current framebuffer contents for display. */
-	void		present(void) { surface_update(this->fb); }
+	/** @brief Submits the current surface to the kernel display driver. */
+	void		present(void);
+	/** @brief Includes a raw framebuffer write in the next accelerated present. */
+	void		mark_dirty(int x, int y, int width, int height)
+	{
+		if (width <= 0 || height <= 0 || this->w <= 0 || this->h <= 0)
+			return;
+
+		int64_t left = x < 0 ? 0 : x;
+		int64_t top = y < 0 ? 0 : y;
+		int64_t right = (int64_t)x + width;
+		int64_t bottom = (int64_t)y + height;
+		if (right > this->w)
+			right = this->w;
+		if (bottom > this->h)
+			bottom = this->h;
+		if (left >= right || top >= bottom)
+			return;
+		this->dirty_tracking_used = 1;
+
+		if (!this->dirty_valid)
+		{
+			this->dirty_x = (int)left;
+			this->dirty_y = (int)top;
+			this->dirty_w = (int)(right - left);
+			this->dirty_h = (int)(bottom - top);
+			this->dirty_valid = 1;
+			return;
+		}
+
+		int dirty_right = this->dirty_x + this->dirty_w;
+		int dirty_bottom = this->dirty_y + this->dirty_h;
+		if (left < this->dirty_x)
+			this->dirty_x = (int)left;
+		if (top < this->dirty_y)
+			this->dirty_y = (int)top;
+		if (right > dirty_right)
+			dirty_right = (int)right;
+		if (bottom > dirty_bottom)
+			dirty_bottom = (int)bottom;
+		this->dirty_w = dirty_right - this->dirty_x;
+		this->dirty_h = dirty_bottom - this->dirty_y;
+	}
+	void		mark_dirty_pixel(int x, int y)
+	{
+		if (x < 0 || y < 0 || x >= this->w || y >= this->h)
+			return;
+		this->dirty_tracking_used = 1;
+		if (!this->dirty_valid)
+		{
+			this->dirty_x = x;
+			this->dirty_y = y;
+			this->dirty_w = 1;
+			this->dirty_h = 1;
+			this->dirty_valid = 1;
+			return;
+		}
+
+		int right = this->dirty_x + this->dirty_w;
+		int bottom = this->dirty_y + this->dirty_h;
+		if (x < this->dirty_x)
+			this->dirty_x = x;
+		if (y < this->dirty_y)
+			this->dirty_y = y;
+		if (x >= right)
+			right = x + 1;
+		if (y >= bottom)
+			bottom = y + 1;
+		this->dirty_w = right - this->dirty_x;
+		this->dirty_h = bottom - this->dirty_y;
+	}
 
 	/** @brief Writes a color to one framebuffer pixel. */
 	void		put_pixel(int x, int y, uint32_t color);

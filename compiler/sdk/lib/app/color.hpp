@@ -62,10 +62,10 @@ public:
 			char c2 = toupper(html[2 + (part * 2)]);
 			c[part] = INDEX_OF(c1, HEX_CHARSET) * 16 + INDEX_OF(c2, HEX_CHARSET);
 		}
-		this->value = 0xFF000000 | (c[0] << 16) | (c[1] << 8) | c[2];
+		this->value = 0xFF000000 | (c[2] << 16) | (c[1] << 8) | c[0];
 	}
 
-	/** @brief Returns the color packed into a 32-bit RGBA value. */
+	/** @brief Returns the color packed as 0xAABBGGRR. */
 	operator uint32_t() const
 	{
 		return this->value;

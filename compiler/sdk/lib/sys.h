@@ -166,6 +166,16 @@ extern "C" {
 		return (int)syscall(SYS_SURFACE_UPDATE, (uint32_t)surface, (uint32_t)0, (uint32_t)0, (uint32_t)0);
 	}
 
+	static inline int	surface_update_region(uint8_t *surface, uint32_t x, uint32_t y,
+		uint32_t width, uint32_t height)
+	{
+		if (!surface || x > 0xFFFFu || y > 0xFFFFu ||
+			width > 0xFFFFu || height > 0xFFFFu || !width || !height)
+			return -1;
+		return (int)syscall(SYS_SURFACE_UPDATE, (uint32_t)surface,
+			(x << 16) | y, (height << 16) | width, 1);
+	}
+
 	static inline void	*sbrk(size_t increment)
 	{
 		return (void *)syscall(SYS_SBRK, increment, (uint32_t)0, (uint32_t)0, (uint32_t)0);

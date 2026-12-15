@@ -4,6 +4,9 @@
 #ifndef D3M0N_QEMU
 #define D3M0N_QEMU	0
 #endif
+#ifndef D3M0N_QEMU_VIRTIO_GPU
+#define D3M0N_QEMU_VIRTIO_GPU 0
+#endif
 
 #define H616_PERIPHERAL_BASE		0x03000000u
 #define H616_CCU_BASE				0x03001000u
@@ -19,7 +22,18 @@
 #define H616_USB_BASE				0x05100000u
 #define H616_EMMC0_BASE				0x04020000u
 
-#if D3M0N_QEMU
+#if D3M0N_QEMU_VIRTIO_GPU
+	# define PLATFORM_DRAM_BASE			0x40000000u
+	# define PLATFORM_DRAM_SIZE			0x40000000u
+	# define PLATFORM_PERIPHERAL_BASE	0x08000000u
+	# define PLATFORM_GPIO_BASE			0x09030000u
+	# define PLATFORM_UART0_BASE			0x09000000u
+	# define PLATFORM_TIMER_BASE			0x00000000u
+	# define PLATFORM_IRQ_BASE			0x08000000u
+	# define PLATFORM_SPI0_BASE			0x09040000u
+	# define PLATFORM_USB_BASE			0x00000000u
+	# define PLATFORM_EMMC_BASE			0x00000000u
+#elif D3M0N_QEMU
 	# define PLATFORM_DRAM_BASE			0x00000000u
 	/* The raspi2b model places its mailbox framebuffer above 512 MiB when
 	 * QEMU is started with the project's 1 GiB memory size. */

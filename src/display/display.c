@@ -9,7 +9,11 @@
 #undef malloc
 #undef free
 
-#if DEBUG == 1 && D3M0N_QEMU
+#if D3M0N_QEMU_VIRTIO_GPU
+#include "display/virtio_gpu.h"
+static uint32_t	*g_virtio_framebuffer;
+static uint32_t	g_virtio_pitch;
+#elif DEBUG == 1 && D3M0N_QEMU
 #include "protocol/mailbox.h"
 static volatile uint32_t	g_framebuffer_mbox[35]  __attribute__((aligned(16)));
 #else
@@ -44,7 +48,10 @@ void	display_clear_draw_target(void)
 uintptr_t	get_fb_addr(int *pitch)
 {
 	*pitch = 0;
-#if DEBUG == 1 && D3M0N_QEMU
+#if D3M0N_QEMU_VIRTIO_GPU
+	*pitch = (int)g_virtio_pitch;
+	return (uintptr_t)g_virtio_framebuffer;
+#elif DEBUG == 1 && D3M0N_QEMU
 	*pitch = fb_req.pitch;
 	return fb_req.fb_addr;
 #else
@@ -57,16 +64,33 @@ uintptr_t	get_fb_addr(int *pitch)
 #endif
 }
 
-void display_present_region(int x, int y, int w, int h, const uint32_t *pixels)
+int display_present_region(int x, int y, int w, int h, const uint32_t *pixels)
 {
-#if !D3M0N_QEMU
+#if D3M0N_QEMU_VIRTIO_GPU
+	(void)pixels;
+	int result = virtio_gpu_present_region(x, y, w, h);
+	if (result)
+		log("virtio-GPU failed to present display region\n", LOG_ERROR);
+	return result;
+#elif !D3M0N_QEMU
 	lcd_blit_argb32_to_rgb565(x, y, w, h, pixels);
+	return 0;
 #else
 	(void)x;
 	(void)y;
 	(void)w;
 	(void)h;
 	(void)pixels;
+	return 0;
+#endif
+}
+
+int display_present(void)
+{
+#if D3M0N_QEMU_VIRTIO_GPU
+	return virtio_gpu_present_region(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+#else
+	return 0;
 #endif
 }
 
@@ -94,7 +118,10 @@ void	put_pixel(int x, int y, uint32_t color)
 		return;
 	if ((color & 0xFF000000) == 0x00000000) // TODO: real transparency
 		return;
-	#if DEBUG == 1 && D3M0N_QEMU
+	#if D3M0N_QEMU_VIRTIO_GPU
+	volatile uint32_t *fb = g_virtio_framebuffer;
+	fb[y * (g_virtio_pitch / 4) + x] = color;
+	#elif DEBUG == 1 && D3M0N_QEMU
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
 	fb[y * (fb_req.pitch / 4) + x] = color;
 	#else
@@ -116,7 +143,10 @@ uint32_t	get_pixel(int x, int y)
 	}
 	if (x < 0 || (uint32_t)x >= SCREEN_WIDTH || y < 0 || (uint32_t)y >= SCREEN_HEIGHT)
 		return 0;
-	#if DEBUG == 1 && D3M0N_QEMU
+	#if D3M0N_QEMU_VIRTIO_GPU
+	volatile uint32_t *fb = g_virtio_framebuffer;
+	return fb[y * (g_virtio_pitch / 4) + x];
+	#elif DEBUG == 1 && D3M0N_QEMU
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
 	return fb[y * (fb_req.pitch / 4) + x];
 	#elif !D3M0N_QEMU
@@ -126,7 +156,7 @@ uint32_t	get_pixel(int x, int y)
 	return 0; // TODO: real lcd get pixel
 }
 
-#if DEBUG == 1 && D3M0N_QEMU
+#if DEBUG == 1 && D3M0N_QEMU && !D3M0N_QEMU_VIRTIO_GPU
 void	draw_qemu_outline()
 {
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
@@ -517,7 +547,7 @@ int	draw_png(int x, int y, int w, int h, const char *path)
 }
 
 
-#if DEBUG == 1 && D3M0N_QEMU
+#if DEBUG == 1 && D3M0N_QEMU && !D3M0N_QEMU_VIRTIO_GPU
 int framebuffer_init(uint32_t width, uint32_t height, uint32_t bpp)
 {
 	g_framebuffer_mbox[0] = sizeof(g_framebuffer_mbox);
@@ -662,7 +692,21 @@ void	draw_text_at(int x, int y, int font_size, const char *text, uint32_t color,
 
 int display_init()
 {
-	#if DEBUG == 1 && D3M0N_QEMU
+	#if D3M0N_QEMU_VIRTIO_GPU
+	if (virtio_gpu_init(SCREEN_WIDTH, SCREEN_HEIGHT))
+	{
+		log("virtio-GPU initialization failed!\n", LOG_ERROR);
+		return 1;
+	}
+	g_virtio_framebuffer = virtio_gpu_framebuffer(&g_virtio_pitch);
+	if (!g_virtio_framebuffer || !g_virtio_pitch)
+	{
+		log("virtio-GPU framebuffer unavailable!\n", LOG_ERROR);
+		return 1;
+	}
+	log("virtio-GPU initialized successfully!\n", LOG_SUCCESS);
+	return 0;
+	#elif DEBUG == 1 && D3M0N_QEMU
 	if(!framebuffer_init(640, 480, 32))
 	{
 		log("Framebuffer allocated!\n", LOG_SUCCESS);

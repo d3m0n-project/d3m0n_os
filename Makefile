@@ -5,9 +5,12 @@ OBJCOPY				= arm-none-eabi-objcopy
 QEMU				= qemu-system-arm
 
 
+VERSION				= 2.1.0
+VERSION_NAME		= awakening
+
 CPU					= cortex-a53
 QEMU_CPU			= max
-QEMU_DISPLAY			?= $(if $(shell xdpyinfo >/dev/null 2>&1 && echo yes),gtk,none)
+QEMU_DISPLAY		?= $(if $(shell xdpyinfo >/dev/null 2>&1 && echo yes),gtk,none)
 
 # default config
 DEBUG				= 0
@@ -18,6 +21,29 @@ TRACK_MEMORY_USAGE	= 0
 USE_GDB				= 0
 BUILD_APPS			= 1
 QEMU_EMULATION		= 1
+ifeq ($(origin GPU_ACCELERATION),undefined)
+ifneq ($(origin QEMU_VIRTIO_GPU),undefined)
+GPU_ACCELERATION	:= $(QEMU_VIRTIO_GPU)
+else
+GPU_ACCELERATION	:= $(if $(and $(filter 1,$(DEBUG)),$(filter 1,$(QEMU_EMULATION))),1,0)
+endif
+endif
+QEMU_VIRTIO_GPU		?= $(GPU_ACCELERATION)
+
+ifneq ($(GPU_ACCELERATION),0)
+ifneq ($(GPU_ACCELERATION),1)
+$(error GPU_ACCELERATION must be 0 or 1)
+endif
+endif
+
+ifeq ($(GPU_ACCELERATION),1)
+ifneq ($(DEBUG),1)
+$(error GPU_ACCELERATION requires DEBUG=1)
+endif
+ifneq ($(QEMU_EMULATION),1)
+$(error GPU_ACCELERATION requires QEMU_EMULATION=1)
+endif
+endif
 
 ifeq ($(USE_ADMIN), 1)
 	SUDO_EXECUTABLE	= sudo
@@ -41,6 +67,11 @@ STDLIB_PATH			= ./compiler/sdk/stdlib/
 STDLIB_C_FILES		= $(filter-out $(STDLIB_PATH)memcpy.c $(STDLIB_PATH)memset.c $(STDLIB_PATH)get_next_line.c,$(shell find $(STDLIB_PATH) -name "*.c"))
 
 C_FILES				= $(shell find $(SRC_DIR) -name "*.c") $(STDLIB_C_FILES)
+ifeq ($(GPU_ACCELERATION),1)
+C_FILES				:= $(filter-out $(SRC_DIR)/usb/usb.c,$(C_FILES))
+else
+C_FILES				:= $(filter-out $(SRC_DIR)/usb/virtio_stub.c,$(C_FILES))
+endif
 S_FILES				= $(shell find $(SRC_DIR) -name "*.s" -o -name "*.S")
 
 O_FILES				= $(patsubst $(STDLIB_PATH)%.c,$(OBJ_DIR)/sdk/stdlib/%.o,$(filter $(STDLIB_PATH)%.c,$(C_FILES))) \
@@ -52,9 +83,6 @@ D_FILES				= $(O_FILES:.o=.d)
 
 DISK				?= disk.img
 
-VERSION				= 2.0.94
-VERSION_NAME		= outset
-
 IMG_ROOT_NAME		= d3m0n_os_$(VERSION_NAME)_$(VERSION).img
 
 NAME				= $(BUILD_DIR)/$(IMG_ROOT_NAME)
@@ -64,7 +92,7 @@ ELF					= $(OBJ_DIR)/kernel.elf
 
 IMG_SIZE			?= 256
 
-LINKER_SCRIPT		= $(if $(filter 1,$(QEMU_EMULATION)),linker-qemu.ld,linker.ld)
+LINKER_SCRIPT		= $(if $(filter 1,$(GPU_ACCELERATION)),linker-qemu-virt.ld,$(if $(filter 1,$(QEMU_EMULATION)),linker-qemu.ld,linker.ld))
 LD_FLAGS			= -T $(LINKER_SCRIPT) -lgcc -Wl,-e,_start
 C_FLAGS				= -Wall -Wextra -Werror -ffreestanding -nostdlib -O2 \
 					  -Iincludes -mcpu=$(CPU) -marm -fno-omit-frame-pointer -mno-apcs-frame \
@@ -75,15 +103,33 @@ C_FLAGS				= -Wall -Wextra -Werror -ffreestanding -nostdlib -O2 \
 					  -D KERNEL_VERSION_NAME=\"$(VERSION_NAME)\" \
 					  -D SHOW_IMAGE_STATUS=$(SHOW_IMAGE_STATUS) \
 					  -D TRACK_MEMORY_USAGE=$(TRACK_MEMORY_USAGE) \
-					  -D D3M0N_QEMU=$(QEMU_EMULATION)
+					  -D D3M0N_QEMU=$(QEMU_EMULATION) \
+					  -D GPU_ACCELERATION=$(GPU_ACCELERATION) \
+					  -D D3M0N_QEMU_VIRTIO_GPU=$(GPU_ACCELERATION)
 
-QEMU_OPTIONS		= -machine raspi2b \
+QEMU_MACHINE		= raspi2b
+QEMU_DISK_OPTIONS	= -sd $(DISK)
+QEMU_GPU_OPTIONS	=
+QEMU_VIRTIO_OPTIONS	=
+QEMU_INPUT_OPTIONS	= -usb -device usb-kbd -device usb-mouse
+ifeq ($(GPU_ACCELERATION),1)
+QEMU_MACHINE		= virt
+QEMU_CPU			= max
+QEMU_DISK_OPTIONS	= -drive if=none,file=$(DISK),format=raw,id=disk -device virtio-blk-device,drive=disk
+QEMU_GPU_OPTIONS	= -device virtio-gpu-device
+QEMU_VIRTIO_OPTIONS	= -global virtio-mmio.force-legacy=false
+QEMU_INPUT_OPTIONS	= -device virtio-keyboard-device -device virtio-mouse-device
+endif
+
+QEMU_OPTIONS		= -machine $(QEMU_MACHINE) \
 					  -cpu $(QEMU_CPU) \
 					  -serial mon:stdio \
 					  -m 1G \
-					  -sd $(DISK) \
 					  -kernel $(OBJ_DIR)/kernel.elf \
-					  -usb -device usb-kbd -device usb-mouse \
+					  $(QEMU_VIRTIO_OPTIONS) \
+					  $(QEMU_DISK_OPTIONS) \
+					  $(QEMU_GPU_OPTIONS) \
+					  $(QEMU_INPUT_OPTIONS) \
 					  -display $(QEMU_DISPLAY)
 
 ifneq ($(DEBUG),0)
@@ -114,7 +160,7 @@ define onoff
 $(if $(filter 1,$(1)),$(COLOR_SUCCESS)ENABLED$(R),$(COLOR_ERROR)DISABLED$(R))
 endef
 
-VARS := DEBUG DEBUG_OUTLINE USE_ADMIN SHOW_IMAGE_STATUS TRACK_MEMORY_USAGE USE_GDB BUILD_APPS CPU QEMU_EMULATION
+VARS := DEBUG DEBUG_OUTLINE USE_ADMIN SHOW_IMAGE_STATUS TRACK_MEMORY_USAGE USE_GDB BUILD_APPS CPU QEMU_EMULATION GPU_ACCELERATION
 MSG_OUTLINE_COLOR=$(C1)
 MSG_COLOR=$(C3)
 show-config:
@@ -255,10 +301,14 @@ export: all applications staging
 	@printf "$(COLOR_SUCCESS)[OK] Bootable SD image created: $(EXPORT_IMG_NAME)$(R)\n"
 
 
+RUN_GPU_ACCELERATION = $(if $(filter command line environment,$(origin GPU_ACCELERATION)),$(GPU_ACCELERATION),$(if $(filter command line environment,$(origin QEMU_VIRTIO_GPU)),$(QEMU_VIRTIO_GPU),1))
 run:
-	@$(MAKE) DEBUG=1 all
+	@$(MAKE) DEBUG=1 GPU_ACCELERATION=$(RUN_GPU_ACCELERATION) all
 	@printf "$(COLOR_WARN)[QEMU] Starting emulator...$(R)\n"
 	@test -f "$(DISK)" || (printf "$(COLOR_ERROR)Disk image not found: $(DISK)$(R)\n" && exit 1)
+	@$(MAKE) --no-print-directory qemu-run DEBUG=1 GPU_ACCELERATION=$(RUN_GPU_ACCELERATION)
+
+qemu-run:
 	@$(QEMU) $(QEMU_OPTIONS)
 
 
@@ -283,4 +333,4 @@ print-version:
 
 -include $(D_FILES)
 
-.PHONY: all banner disk staging run clean fclean re export show-config applications config submodules print-version
+.PHONY: all banner disk staging run qemu-run clean fclean re export show-config applications config submodules print-version

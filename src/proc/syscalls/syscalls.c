@@ -591,24 +591,80 @@ int	sys_surface_update(uint32_t surface_addr, uint32_t a1, uint32_t a2, uint32_t
 	uint32_t	row;
 	uint32_t	start;
 	int			full_refresh;
+	uint32_t	region_x = a1 >> 16;
+	uint32_t	region_y = a1 & 0xFFFFu;
+	uint32_t	region_width = a2 & 0xFFFFu;
+	uint32_t	region_height = a2 >> 16;
 
-	(void)a1;
-	(void)a2;
-	(void)a3;
-	if (!proc || surface_addr != proc->surface_addr || !proc->surface_size)
+	if (!proc || surface_addr != proc->surface_addr || !proc->surface_size || a3 > 1)
 		return -1;
-	usb_mouse_hide();
-	
 	surface = (uint8_t *)(uintptr_t)surface_addr;
 	snapshot = (uint8_t *)(uintptr_t)proc->surface_snapshot;
 	framebuffer = (uint8_t *)get_fb_addr(&pitch);
 	if (!framebuffer || !snapshot || pitch < (int)(proc->surface_width * sizeof(uint32_t)))
 		return -1;
 
+	if (a3 == 1 && (!region_width || !region_height ||
+		region_x >= proc->surface_width || region_y >= proc->surface_height ||
+		region_width > proc->surface_width - region_x ||
+		region_height > proc->surface_height - region_y))
+		return -1;
+
+	if (a3 == 1 && last_updated_proc == proc && last_updated_pid == proc->pid)
+	{
+		#if !D3M0N_QEMU_VIRTIO_GPU
+		usb_mouse_hide();
+		#endif
+		draw_topbar();
+		#if D3M0N_QEMU_VIRTIO_GPU
+		if (display_present_region(0, 0, SCREEN_WIDTH, TOPBAR_HEIGHT,
+			(uint32_t *)framebuffer))
+			return -1;
+		#else
+		mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)framebuffer,
+			(uint32_t)TOPBAR_HEIGHT * pitch);
+		display_present_region(0, 0, SCREEN_WIDTH, TOPBAR_HEIGHT,
+			(uint32_t *)framebuffer);
+		#endif
+		for (row = 0; row < region_height; ++row)
+		{
+			uint32_t offset = (region_y + row) * proc->surface_width + region_x;
+			uint32_t *src = (uint32_t *)surface + offset;
+			uint32_t *old = (uint32_t *)snapshot + offset;
+			uint8_t *dst = framebuffer +
+				(region_y + row + TOPBAR_HEIGHT) * pitch + region_x * sizeof(uint32_t);
+			uint32_t bytes = region_width * sizeof(uint32_t);
+
+			memcpy(old, src, bytes);
+			memcpy(dst, src, bytes);
+			#if !D3M0N_QEMU_VIRTIO_GPU
+			mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)dst, bytes);
+			display_present_region((int)region_x, (int)(region_y + row + TOPBAR_HEIGHT),
+				(int)region_width, 1, src);
+			#endif
+		}
+		#if D3M0N_QEMU_VIRTIO_GPU
+		if (display_present_region((int)region_x, (int)(region_y + TOPBAR_HEIGHT),
+			(int)region_width, (int)region_height,
+			(uint32_t *)surface + region_y * proc->surface_width + region_x))
+			return -1;
+		#else
+		usb_mouse_redraw();
+		#endif
+		last_updated_proc = proc;
+		last_updated_pid = proc->pid;
+		return 0;
+	}
+
+	#if !D3M0N_QEMU_VIRTIO_GPU
+	usb_mouse_hide();
+	#endif
 	draw_topbar();
 
+	#if !D3M0N_QEMU_VIRTIO_GPU
 	mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)framebuffer, (uint32_t)TOPBAR_HEIGHT * pitch);
-	full_refresh = (last_updated_proc != proc);
+	#endif
+	full_refresh = (last_updated_proc != proc || last_updated_pid != proc->pid);
 	for (row = 0; row < proc->surface_height; row++)
 	{
 		uint32_t *src = (uint32_t *)surface + row * proc->surface_width;
@@ -629,15 +685,27 @@ int	sys_surface_update(uint32_t surface_addr, uint32_t a1, uint32_t a2, uint32_t
 				x++;
 			}
 			memcpy(framebuffer + (row + TOPBAR_HEIGHT) * pitch + start * sizeof(uint32_t), src + start, (x - start) * sizeof(uint32_t));
+			#if !D3M0N_QEMU_VIRTIO_GPU
 			display_present_region((int)start, (int)(row + TOPBAR_HEIGHT), (int)(x - start), 1, src + start);
+			#endif
+			#if !D3M0N_QEMU_VIRTIO_GPU
 			mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)(framebuffer + (row + TOPBAR_HEIGHT) * pitch + start * sizeof(uint32_t)), (x - start) * sizeof(uint32_t));
+			#endif
 		}
 	}
 	#if DEBUG_OUTLINE == 1
 	draw_rect_outline(0, TOPBAR_HEIGHT, proc->surface_width, proc->surface_height, OUTLINE_COLOR);
 	#endif
 
+	#if D3M0N_QEMU_VIRTIO_GPU
+	if (display_present())
+	{
+		log("virtio-GPU failed to present display\n", LOG_ERROR);
+		return -1;
+	}
+	#else
 	usb_mouse_redraw();
+	#endif
 	last_updated_proc = proc;
 	last_updated_pid = proc->pid;
 	return 0;

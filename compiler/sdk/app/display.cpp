@@ -5,9 +5,53 @@
 #define IS_TRANSPARENT(c)			((c & 0xFF000000) == 0x00000000)
 #define BLEND_CHANNEL(f, b, a)		(((((unsigned)(f) * (a) + (unsigned)(b) * (255 - (a))) * 257) + 257) >> 16)
 
+typedef uint64_t t_pixel_pair __attribute__((__may_alias__));
+
+static void copy_pixel_row(uint32_t *dst, const uint32_t *src, size_t count)
+{
+	if (((uintptr_t)dst & 7u) == ((uintptr_t)src & 7u))
+	{
+		if (count && ((uintptr_t)dst & 7u))
+		{
+			*dst++ = *src++;
+			--count;
+		}
+		t_pixel_pair *dst_pairs = (t_pixel_pair *)dst;
+		const t_pixel_pair *src_pairs = (const t_pixel_pair *)src;
+		while (count >= 2)
+		{
+			*dst_pairs++ = *src_pairs++;
+			dst += 2;
+			src += 2;
+			count -= 2;
+		}
+	}
+	while (count--)
+		*dst++ = *src++;
+}
+
+void Display::present(void)
+{
+	int result;
+
+#if GPU_ACCELERATION
+	if (this->dirty_valid)
+		result = surface_update_region(this->fb, (uint32_t)this->dirty_x,
+			(uint32_t)this->dirty_y, (uint32_t)this->dirty_w, (uint32_t)this->dirty_h);
+	else if (this->dirty_tracking_used)
+		return;
+	else
+#endif
+		result = surface_update(this->fb);
+	if (result)
+		fprintf(stderr, "Display: failed to present surface\n");
+	else
+		this->dirty_valid = 0;
+}
+
 int Display::draw_png(int x, int y, int w, int h, char *data, size_t data_size, t_png_cache *cache)
 {
-	if (w <= 0 || h <= 0 || !data)
+	if (w <= 0 || h <= 0 || !data || !cache)
 		return 1;
 
 	if (!cache->pixels)
@@ -17,28 +61,120 @@ int Display::draw_png(int x, int y, int w, int h, char *data, size_t data_size, 
 			fprintf(stderr, "draw_png: Failed to decode png, may be invalid or unsupported\n");
 			return 1;
 		}
+		cache->alpha_class = PNG_ALPHA_UNKNOWN;
 	}
 
-	uint32_t			*framebuffer = (uint32_t *)this->fb;
-	int					bpp = this->pitch / 4;
-	unsigned			iw = cache->image_width;
-	unsigned			ih = cache->image_height;
-	unsigned			uw = (unsigned)w;
-	unsigned			uh = (unsigned)h;
+	unsigned iw = cache->image_width;
+	unsigned ih = cache->image_height;
+	unsigned uw = (unsigned)w;
+	unsigned uh = (unsigned)h;
+	if (!iw || !ih)
+		return 1;
 
-	unsigned			y_acc = 0;
-	unsigned			y_base = ih / uh;
-	unsigned			y_rem = ih % uh;
-	const uint32_t		*src_row = cache->pixels;
-	for (int py = 0; py < h; py++)
+	if (cache->alpha_class == PNG_ALPHA_UNKNOWN)
 	{
-		uint32_t		*dst = framebuffer + (size_t)(y + py) * bpp + x;
-		unsigned		x_acc = 0;
-		unsigned		x_base = iw / uw;
-		unsigned		x_rem = iw % uw;
-		const uint32_t	*src = src_row;
+		int opaque = 1;
+		int transparent = 1;
+		uint64_t pixel_count = (uint64_t)iw * ih;
+		for (uint64_t i = 0; i < pixel_count; ++i)
+		{
+			unsigned alpha = cache->pixels[(size_t)i] >> 24;
+			if (alpha != 255)
+				opaque = 0;
+			if (alpha != 0)
+				transparent = 0;
+		}
+		cache->alpha_class = opaque ? PNG_ALPHA_OPAQUE
+			: transparent ? PNG_ALPHA_TRANSPARENT : PNG_ALPHA_MIXED;
+	}
+	if (cache->alpha_class == PNG_ALPHA_TRANSPARENT)
+		return 0;
 
-		for (int px = 0; px < w; px++)
+	int64_t left = x < 0 ? 0 : x;
+	int64_t top = y < 0 ? 0 : y;
+	int64_t right = (int64_t)x + w;
+	int64_t bottom = (int64_t)y + h;
+	if (right > this->w)
+		right = this->w;
+	if (bottom > this->h)
+		bottom = this->h;
+	if (left >= right || top >= bottom)
+		return 0;
+
+	int draw_x = (int)left;
+	int draw_y = (int)top;
+	int draw_width = (int)(right - left);
+	int draw_height = (int)(bottom - top);
+	this->mark_dirty(draw_x, draw_y, draw_width, draw_height);
+	uint32_t *framebuffer = (uint32_t *)this->fb;
+	size_t pitch_pixels = (size_t)this->pitch / sizeof(uint32_t);
+	if (cache->alpha_class == PNG_ALPHA_OPAQUE && iw == uw && ih == uh)
+	{
+		size_t source_x = (size_t)((int64_t)draw_x - x);
+		size_t source_y = (size_t)((int64_t)draw_y - y);
+		for (int row = 0; row < draw_height; ++row)
+		{
+			uint32_t *dst = framebuffer + (size_t)(draw_y + row) * pitch_pixels + draw_x;
+			const uint32_t *src = cache->pixels + (source_y + (size_t)row) * iw + source_x;
+			copy_pixel_row(dst, src, (size_t)draw_width);
+		}
+		return 0;
+	}
+
+	unsigned y_base = ih / uh;
+	unsigned y_rem = ih % uh;
+	unsigned source_y = (unsigned)((int64_t)draw_y - y);
+	uint64_t y_rem_offset = (uint64_t)source_y * y_rem;
+	unsigned y_acc = (unsigned)(y_rem_offset % uh);
+	const uint32_t *src_row = cache->pixels
+		+ ((size_t)source_y * y_base + (size_t)(y_rem_offset / uh)) * iw;
+	if (cache->alpha_class == PNG_ALPHA_OPAQUE)
+	{
+		for (int row = 0; row < draw_height; ++row)
+		{
+			uint32_t *dst = framebuffer + (size_t)(draw_y + row) * pitch_pixels + draw_x;
+			unsigned source_x = (unsigned)((int64_t)draw_x - x);
+			unsigned x_base = iw / uw;
+			unsigned x_rem = iw % uw;
+			uint64_t x_rem_offset = (uint64_t)source_x * x_rem;
+			unsigned x_acc = (unsigned)(x_rem_offset % uw);
+			const uint32_t *src = src_row + (size_t)source_x * x_base
+				+ (size_t)(x_rem_offset / uw);
+
+			for (int col = 0; col < draw_width; ++col)
+			{
+				*dst++ = *src;
+				src += x_base;
+				x_acc += x_rem;
+				if (x_acc >= uw)
+				{
+					x_acc -= uw;
+					++src;
+				}
+			}
+			src_row += (size_t)y_base * iw;
+			y_acc += y_rem;
+			if (y_acc >= uh)
+			{
+				y_acc -= uh;
+				src_row += iw;
+			}
+		}
+		return 0;
+	}
+
+	for (int row = 0; row < draw_height; ++row)
+	{
+		uint32_t *dst = framebuffer + (size_t)(draw_y + row) * pitch_pixels + draw_x;
+		unsigned source_x = (unsigned)((int64_t)draw_x - x);
+		unsigned x_base = iw / uw;
+		unsigned x_rem = iw % uw;
+		uint64_t x_rem_offset = (uint64_t)source_x * x_rem;
+		unsigned x_acc = (unsigned)(x_rem_offset % uw);
+		const uint32_t *src = src_row + (size_t)source_x * x_base
+			+ (size_t)(x_rem_offset / uw);
+
+		for (int col = 0; col < draw_width; ++col)
 		{
 			uint32_t color = *src;
 			unsigned alpha = color >> 24;
@@ -54,13 +190,13 @@ int Display::draw_png(int x, int y, int w, int h, char *data, size_t data_size, 
 				}
 				*dst = color;
 			}
-			dst++;
+			++dst;
 			src += x_base;
 			x_acc += x_rem;
 			if (x_acc >= uw)
 			{
 				x_acc -= uw;
-				src++;
+				++src;
 			}
 		}
 
@@ -83,6 +219,7 @@ void	Display::put_pixel(int x, int y, uint32_t color)
 		return;
 	volatile uint32_t *framebuffer = (volatile uint32_t *)this->fb;
 	framebuffer[y * (this->pitch / 4) + x] = color;
+	this->mark_dirty_pixel(x, y);
 }
 
 uint32_t	Display::get_pixel(int x, int y)
@@ -104,6 +241,7 @@ void	Display::draw_line(int x0, int y0, int x1, int y1, uint32_t color)
 	int sy = (y0 < y1) ? 1 : -1;
 
 	int err = dx - dy;
+	this->mark_dirty(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, dx + 1, dy + 1);
 	while (true)
 	{
 		if (x0 >= 0 && x0 < this->w && y0 >= 0 && y0 < this->h)
@@ -137,6 +275,7 @@ void	Display::draw_hline(int x, int y, int w, uint32_t color)
 		w = -w;
 		x -= w;
 	}
+	this->mark_dirty(x, y, w, 1);
 	int bpp = this->pitch / 4;
 	uint32_t *framebuffer = (uint32_t *)this->fb;
 	uint32_t *p = framebuffer + y * bpp + x;
@@ -152,24 +291,40 @@ void	Display::draw_hline(int x, int y, int w, uint32_t color)
 
 void	Display::draw_rect(int x, int y, int w, int h, uint32_t color)
 {
-	if (IS_TRANSPARENT(color))
+	if (IS_TRANSPARENT(color) || w <= 0 || h <= 0 || this->w <= 0 || this->h <= 0)
 		return;
-	int bpp = this->pitch / 4;
+
+	int64_t left = x < 0 ? 0 : x;
+	int64_t top = y < 0 ? 0 : y;
+	int64_t right = (int64_t)x + w;
+	int64_t bottom = (int64_t)y + h;
+	if (right > this->w)
+		right = this->w;
+	if (bottom > this->h)
+		bottom = this->h;
+	if (left >= right || top >= bottom)
+		return;
+
+	int draw_width = (int)(right - left);
+	int draw_height = (int)(bottom - top);
+	this->mark_dirty((int)left, (int)top, draw_width, draw_height);
+	size_t pitch_pixels = (size_t)this->pitch / sizeof(uint32_t);
 	uint32_t *framebuffer = (uint32_t *)this->fb;
-	uint32_t *row = framebuffer + y * bpp + x;
-	uint64_t pair = ((uint64_t)color << 32) | color;
-	int step = bpp - w;
-	for (int j = 0; j < h; j++)
+	for (int row = 0; row < draw_height; ++row)
 	{
-		uint32_t *p = row;
-		uint32_t *end = p + w;
-		while (p < end && ((uintptr_t)p & 7))
+		uint32_t *p = framebuffer + ((size_t)top + row) * pitch_pixels + (size_t)left;
+		uint32_t *end = p + draw_width;
+		uint64_t pair = ((uint64_t)color << 32) | color;
+		if (((uintptr_t)p & 7u) && p < end)
 			*p++ = color;
-		for (; p + 1 < end; p += 2)
-			*(volatile uint64_t *)(uintptr_t)p = pair;
-		while (p < end)
-			*p++ = color;
-		row += w + step;
+		volatile t_pixel_pair *pairs = (volatile t_pixel_pair *)p;
+		while ((size_t)(end - p) >= 2)
+		{
+			*pairs++ = pair;
+			p += 2;
+		}
+		if (p < end)
+			*p = color;
 	}
 }
 
@@ -180,6 +335,7 @@ void	Display::draw_rounded_rect(int x, int y, int w, int h, int radius, uint32_t
 
 	if (IS_TRANSPARENT(color))
 		return;
+	this->mark_dirty(x, y, w, h);
 
 	if (radius < 0)
 		radius = 0;
@@ -251,6 +407,7 @@ void	Display::draw_ellipse(int cx, int cy, int rx, int ry, uint32_t color, int f
 
 	if (IS_TRANSPARENT(color))
 		return;
+	this->mark_dirty(cx - rx, cy - ry, 2 * rx + 1, 2 * ry + 1);
 
 	x = 0;
 	y = ry;
@@ -397,6 +554,7 @@ static inline void blend_font_pixel(Display *display, uint32_t fg, int x, int y,
 	uint32_t g = blend_channel((fg >> 8) & 255, (bg >> 8) & 255, a, ia);
 	uint32_t b = blend_channel(fg & 255, bg & 255, a, ia);
 	fb[index] = 0xFF000000 | (r << 16) | (g << 8) | b;
+	display->mark_dirty_pixel(x, y);
 }
 
 

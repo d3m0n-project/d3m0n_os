@@ -34,9 +34,9 @@
 
 #define XN						(1u << 4)
 
-#define MMU_PAGE_SIZE		0x1000u
-#define L1_INDEX(address)	((address) >> 20)
-#define L2_INDEX(address)	(((address) >> 12) & 0xFFu)
+#define MMU_PAGE_SIZE			0x1000u
+#define L1_INDEX(address)		((address) >> 20)
+#define L2_INDEX(address)		(((address) >> 12) & 0xFFu)
 
 
 
@@ -159,8 +159,6 @@ void	mmu_cache_enable(void)
 	sctlr |= (1u << 2);    // data cache (C) enabled
 	sctlr |= (1u << 12);   // instruction cache (I) enabled
 	mmu_write_sctlr(sctlr);
-	/* Enabling the MMU changes instruction and data translation.  Cortex-A53
-	 * requires an instruction synchronization barrier before continuing. */
 	asm volatile("isb" ::: "memory");
 	mmu_barrier();
 }
@@ -402,7 +400,7 @@ void	mmu_setup(void)
 	/* QEMU's Raspberry Pi 2 model exposes the peripheral bus from
 	 * 0x3f000000 through 0x3fffffff.  Keep the whole window mapped so that
 	 * UART, timer, GPIO, USB, and framebuffer accesses all remain valid. */
-	unsigned peripheral_sections = D3M0N_QEMU ? 16 : 6;
+	unsigned peripheral_sections = D3M0N_QEMU_VIRTIO_GPU ? 48 : (D3M0N_QEMU ? 16 : 6);
 	for (unsigned i = peripheral_section; i < peripheral_section + peripheral_sections; ++i)
 	{
 		uint32_t address = i << 20;

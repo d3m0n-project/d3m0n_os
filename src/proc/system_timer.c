@@ -3,6 +3,31 @@
 
 void timer_init(void)
 {
+	#if D3M0N_QEMU_VIRTIO_GPU
+	uint32_t frequency;
+	uint32_t interval;
+	uint32_t control = 1;
+	volatile uint32_t *gicd = (volatile uint32_t *)(uintptr_t)0x08000000u;
+	volatile uint32_t *gicc = (volatile uint32_t *)(uintptr_t)0x08010000u;
+
+	__asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
+	if (!frequency)
+		frequency = 24000000u;
+	interval = frequency / 1000u;
+	gicd[0x100 / 4] = 1u << 30;
+	gicc[0x004 / 4] = 0xFF;
+	gicc[0x000 / 4] = 1;
+	gicd[0x000 / 4] = 1;
+	__asm__ volatile(
+		"mcr p15, 0, %0, c14, c2, 0\n"
+		"mcr p15, 0, %1, c14, c2, 1\n"
+		"isb\n"
+		:
+		: "r"(interval), "r"(control)
+		: "memory"
+	);
+	return;
+	#endif
 	#if !D3M0N_QEMU
 	H616_TIMER_IRQ_STA = 1;
 	H616_TIMER_IRQ_EN = 1;
@@ -29,6 +54,16 @@ void timer_init(void)
 
 void timer_ack(void)
 {
+	#if D3M0N_QEMU_VIRTIO_GPU
+	uint32_t interval;
+	uint32_t frequency;
+	__asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
+	if (!frequency)
+		frequency = 24000000u;
+	interval = frequency / 1000u;
+	__asm__ volatile("mcr p15, 0, %0, c14, c2, 0\nisb" :: "r"(interval) : "memory");
+	return;
+	#endif
 	#if !D3M0N_QEMU
 	H616_TIMER_IRQ_STA = 1;
 	return;

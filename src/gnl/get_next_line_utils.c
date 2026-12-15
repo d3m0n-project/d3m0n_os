@@ -18,7 +18,7 @@ char	*strcat_realloc(char *s1, char *s2, uint32_t n)
 	uint32_t	i;
 	char		*new;
 
-	s1_len = strlen(s1);
+	s1_len = s1 ? strlen(s1) : 0;
 	new = kmalloc(s1_len + n + 1);
 	if (!new)
 		return (0);

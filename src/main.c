@@ -51,8 +51,8 @@ void	kernel_main(void *dtb)
 
 
 	// init fat32 filesystem
-	if (sd_init() < 0)			panic("SD block interface init failed\n");
-	else						log("SD block interface initialized!\n", LOG_SUCCESS);
+	if (sd_init() < 0)			panic("Block storage initialization failed\n");
+	else						log("Block storage initialized!\n", LOG_SUCCESS);
 
 
 	// load partition number 2 as rootfs
@@ -72,9 +72,16 @@ void	kernel_main(void *dtb)
 
 	//draw_rect(10, 10, 100, 100, 0xff0000ff);
 
-	// init usb driver
-	usb_init(); // TODO: maybe make usb driver optional and enabled for testing
-	if (usb_enumerate() < 0)	log("USB enumeration did not find a configured root device\n", LOG_WARNING);
+	// initialize platform input devices
+	usb_init();
+	if (usb_enumerate() < 0)
+	{
+		#if D3M0N_QEMU_VIRTIO_GPU
+		log("Virtio keyboard or mouse is unavailable\n", LOG_WARNING);
+		#else
+		log("USB enumeration did not find a configured root device\n", LOG_WARNING);
+		#endif
+	}
 
 	// load spash
 	BmpTexture	splash;
@@ -82,6 +89,10 @@ void	kernel_main(void *dtb)
 		log("Could not load splash screen\n", LOG_ERROR);
 	else
 		draw_bmp(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, &splash, DISPLAY_COLORS[TRANSPARENT]);
+	#if D3M0N_QEMU_VIRTIO_GPU
+	if (display_present())
+		log("virtio-GPU failed to present splash screen\n", LOG_ERROR);
+	#endif
 
 	//panic("ended\n");
 

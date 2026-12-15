@@ -150,6 +150,16 @@ void timer_handler(void)
 
 void irq_dispatch(void)
 {
+	#if D3M0N_QEMU_VIRTIO_GPU
+	volatile uint32_t *gicc = (volatile uint32_t *)(uintptr_t)0x08010000u;
+	uint32_t iar = gicc[0x00C / 4];
+	uint32_t irq = iar & 0x3FFu;
+	if (irq == 30u)
+		timer_handler();
+	if (irq < 1020u)
+		gicc[0x010 / 4] = iar;
+	return;
+	#endif
 	#if !D3M0N_QEMU
 	uint32_t iar = GICC_IAR;
 	uint32_t irq = iar & 0x3FFu;

@@ -27,8 +27,29 @@ static void h616_time_init(void)
 }
 #endif
 
+#if D3M0N_QEMU_VIRTIO_GPU
+static uint64_t qemu_timer_frequency(void)
+{
+	uint32_t frequency;
+	__asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frequency));
+	return frequency;
+}
+
+static uint64_t qemu_timer_count(void)
+{
+	uint32_t low;
+	uint32_t high;
+	__asm__ volatile(
+		"mrrc p15, 0, %0, %1, c14"
+		: "=r"(low), "=r"(high)
+	);
+	return ((uint64_t)high << 32) | low;
+}
+#endif
+
 static  uint64_t        current_time_delta = 0;
 
+#if !D3M0N_QEMU_VIRTIO_GPU
 static inline uint32_t read_timer(void)
 {
 #if !D3M0N_QEMU
@@ -36,6 +57,7 @@ static inline uint32_t read_timer(void)
 #endif
     return TIMER_CLO;
 }
+#endif
 
 void    set_time(uint64_t time)
 {
@@ -53,6 +75,13 @@ uint64_t time_us(void)
 	h616_time_init();
 	uint32_t elapsed_ticks = h616_timer_start - H616_TIMER1_CUR;
 	return current_time_delta + ((uint64_t)elapsed_ticks * 1000000ULL) / H616_TIMER_CLOCK_HZ;
+#elif D3M0N_QEMU_VIRTIO_GPU
+	uint64_t frequency = qemu_timer_frequency();
+	uint64_t count = qemu_timer_count();
+	if (!frequency)
+		return current_time_delta + count / 24u;
+	return current_time_delta + (count / frequency) * 1000000u +
+		((count % frequency) * 1000000u) / frequency;
 #else
     return current_time_delta + (uint64_t)read_timer();
 #endif

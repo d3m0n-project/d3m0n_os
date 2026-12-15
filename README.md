@@ -24,7 +24,8 @@ d3m0n OS is the official firmware for the d3m0n devices.
 >   3. [Configuration](Configure_your_OS)<br>
 >   4. [SDK Documentation](https://d3m0n.4re5.com/d3m0n_os/)<br>
 >   5. [About](#about)<br> 
->   6. [Links](#links)<br>
+>   6. [Version History](#Version_History)
+>   7. [Links](#links)<br>
 
 
 
@@ -85,6 +86,13 @@ Wallpapers are located in `/rootfs/wallpapers`. To change it, edit `wallpaper` i
 A configuration file is provided at the disk root [/config](./rootfs/config).
 It can be used to modify your system style and behaviour like icons, themes, desktop app...
 
+
+## Version History
+
+| version      | version name | date      |
+|--------------|--------------|-----------|
+| 1.0-2.0.99   | outset       | 2023-2026 |
+| 2.1-now      | awakening    | 2026-now  |
 
 ## Links
 

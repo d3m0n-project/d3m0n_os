@@ -8,11 +8,20 @@
 #include "../../stdlib.h"
 #endif
 
+enum
+{
+	PNG_ALPHA_UNKNOWN = 0,
+	PNG_ALPHA_OPAQUE,
+	PNG_ALPHA_TRANSPARENT,
+	PNG_ALPHA_MIXED
+};
+
 typedef struct
 {
 	uint32_t		image_width;
 	uint32_t		image_height;
 	uint32_t		*pixels;
+	uint8_t			alpha_class;
 }	t_png_cache;
 
 static inline int png_bytes_equal(const unsigned char *a, const unsigned char *b, size_t count)
