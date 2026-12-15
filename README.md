@@ -20,11 +20,11 @@ d3m0n OS is the official firmware for the d3m0n devices.
 
 > ## Summary
 >   1. [Project Overview](#overview)
->   2. [Installation](#Installation)<br>
->   3. [Configuration](Configure_your_OS)<br>
+>   2. [Installation](#installation)<br>
+>   3. [Configuration](#configure-your-os)<br>
 >   4. [SDK Documentation](https://d3m0n.4re5.com/d3m0n_os/)<br>
 >   5. [About](#about)<br> 
->   6. [Version History](#Version_History)
+>   6. [Version History](#version-history)
 >   7. [Links](#links)<br>
 
 
@@ -36,7 +36,7 @@ This project aims to contribute and maintain the official `d3m0n c1` firmware. M
 
 
 
-## Installations
+## Installation
 ### Flash pre-built image
 Just download lastest [release](https://github.com/d3m0n-project/d3m0n_os/releases) and flash it using Balena Etcher
 <details>
@@ -60,15 +60,16 @@ make export
 ## Configure your OS
 
 Multiple `Makefile variables` can be overrided in order to allow users to add debug informations, remove features or just change details of their exported firmware.
-| Variable name         | Default Value | Description                                      | Usage example                            |
-| --------------------- | ------------- | ------------------------------------------------ | ---------------------------------------- |
-| DEBUG	                | 0             | If set, switch from real mode to simulation mode | `make run DEBUG=1`                       |
-| DEBUG_OUTLINE       	| 0             | Draws the control outlines                       | `make run DEBUG=1 DEBUG_OUTLINE=1`       |
-| USE_ADMIN	            | 1             | Use admin rights to compile or make disk         | `make disk USE_ADMIN=0`                  |
-| SHOW_IMAGE_STATUS	    | 0             | Display the loaded images sizes, format...       | `make run DEBUG=1 SHOW_IMAGE_STATUS=1`   |
-| TRACK_MEMORY_USAGE	  | 0             | Display the amount of allocated heap bytes       | `make run DEBUG=1 TRACK_MEMORY_USAGE=1`  |
-| USE_GDB	              | 0             | Launch in debug mode with gdb server             | `make run DEBUG=1 USE_GDB=1`             |
-| BUILD_APPS	          | 1             | Build and loads applications at disk creation    | `make run DEBUG=1 BUILD_APPS=0`          |
+| Variable name           | Default Value | Description                                               | Usage example                            |
+| ----------------------- | ------------- | --------------------------------------------------------- | ---------------------------------------- |
+| DEBUG	                  | 0             | If set, switch from real mode to simulation mode          | `make run DEBUG=1`                       |
+| DEBUG_OUTLINE       	  | 0             | Draws the control outlines                                | `make run DEBUG=1 DEBUG_OUTLINE=1`       |
+| USE_ADMIN	              | 1             | Use admin rights to compile or make disk                  | `make disk USE_ADMIN=0`                  |
+| SHOW_IMAGE_STATUS	      | 0             | Display the loaded images sizes, format...                | `make run DEBUG=1 SHOW_IMAGE_STATUS=1`   |
+| TRACK_MEMORY_USAGE	  | 0             | Display the amount of allocated heap bytes                | `make run DEBUG=1 TRACK_MEMORY_USAGE=1`  |
+| USE_GDB	              | 0             | Launch in debug mode with gdb server                      | `make run DEBUG=1 USE_GDB=1`             |
+| BUILD_APPS	          | 1             | Build and loads applications at disk creation             | `make run DEBUG=1 BUILD_APPS=0`          |
+| GPU_ACCELERATION        | 1             | Use virtio gpu to optimize image and rectangle drawing    | `make run DEBUG=1 GPU_ACCELERATION=0`    |
 
 
 # d3m0n api
