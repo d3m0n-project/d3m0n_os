@@ -2,7 +2,9 @@
 #include "peripheral/peripheral.h"
 #include "time.h"
 
-#define EMMC_BASE		(PERIPHERAL_BASE + 0x300000)
+#define EMMC_BASE		PLATFORM_EMMC_BASE
+
+#if D3M0N_QEMU
 
 #define CMD0			0
 #define CMD2			2
@@ -534,3 +536,230 @@ int	block_write_multi(uint32_t lba, uint32_t count, const uint8_t *buffer)
 
 	return 0;
 }
+
+#else
+
+/*
+ * The H616 controller is an Allwinner SDXC block, rather than the
+ * Broadcom EMMC block exposed by the QEMU Raspberry Pi machine.  Keep this
+ * driver polling-only for now: the filesystem performs small synchronous
+ * transfers and does not need DMA to boot reliably.
+ */
+#define CMD0			0
+#define CMD2			2
+#define CMD3			3
+#define CMD7			7
+#define CMD8			8
+#define CMD12			12
+#define CMD16			16
+#define CMD18			18
+#define CMD25			25
+#define CMD55			55
+#define ACMD41			41
+
+#define SD_GCTRL	(*(volatile uint32_t *)(EMMC_BASE + 0x00))
+#define SD_CLKCR	(*(volatile uint32_t *)(EMMC_BASE + 0x04))
+#define SD_TMOUT	(*(volatile uint32_t *)(EMMC_BASE + 0x08))
+#define SD_WIDTH	(*(volatile uint32_t *)(EMMC_BASE + 0x0c))
+#define SD_BLKSZ	(*(volatile uint32_t *)(EMMC_BASE + 0x10))
+#define SD_BCNTR	(*(volatile uint32_t *)(EMMC_BASE + 0x14))
+#define SD_CMDR		(*(volatile uint32_t *)(EMMC_BASE + 0x18))
+#define SD_CARG		(*(volatile uint32_t *)(EMMC_BASE + 0x1c))
+#define SD_RESP0	(*(volatile uint32_t *)(EMMC_BASE + 0x20))
+#define SD_IMASK	(*(volatile uint32_t *)(EMMC_BASE + 0x30))
+#define SD_RINTR	(*(volatile uint32_t *)(EMMC_BASE + 0x38))
+#define SD_FTRGL	(*(volatile uint32_t *)(EMMC_BASE + 0x40))
+#define SD_FIFO		(*(volatile uint32_t *)(EMMC_BASE + 0x200))
+
+#define SD_GCTRL_SOFT_RESET	(1u << 0)
+#define SD_GCTRL_FIFO_RESET	(1u << 1)
+#define SD_GCTRL_DMA_RESET	(1u << 2)
+#define SD_GCTRL_ACCESS_AHB	(1u << 31)
+
+#define SD_CLK_CARD_ON		(1u << 16)
+#define SD_CLK_LOW_POWER	(1u << 17)
+
+#define SD_CMD_START		(1u << 31)
+#define SD_CMD_UPCLK_ONLY	(1u << 21)
+#define SD_CMD_SEQUENCE		(1u << 11)
+#define SD_CMD_SEND_INIT	(1u << 15)
+#define SD_CMD_AUTO_STOP	(1u << 12)
+#define SD_CMD_WRITE		(1u << 10)
+#define SD_CMD_DATA_EXPIRE	(1u << 9)
+#define SD_CMD_CHK_RESP_CRC	(1u << 8)
+#define SD_CMD_LONG_RESP	(1u << 7)
+#define SD_CMD_RESP_EXPIRE	(1u << 6)
+
+#define SD_INT_CMD_DONE		(1u << 2)
+#define SD_INT_DATA_OVER	(1u << 3)
+#define SD_INT_TX_REQ		(1u << 4)
+#define SD_INT_RX_REQ		(1u << 5)
+#define SD_INT_ERROR		0xBFC2u
+
+#define SD_TIMEOUT		10000000u
+
+static uint32_t h616_rca;
+static uint32_t h616_sdhc;
+
+static int h616_wait_interrupt(uint32_t wanted)
+{
+	uint32_t timeout = SD_TIMEOUT;
+
+	while (timeout--)
+	{
+		uint32_t status = SD_RINTR;
+		if (status & SD_INT_ERROR)
+		{
+			SD_RINTR = status;
+			return -1;
+		}
+		if (status & wanted)
+		{
+			SD_RINTR = wanted;
+			return 0;
+		}
+	}
+	return -1;
+}
+
+static int h616_update_clock(uint32_t divider)
+{
+	SD_CLKCR = (divider & 0xffu) | SD_CLK_CARD_ON | SD_CLK_LOW_POWER;
+	SD_RINTR = 0xffffffffu;
+	SD_CMDR = SD_CMD_START | SD_CMD_UPCLK_ONLY;
+	return h616_wait_interrupt(SD_INT_CMD_DONE);
+}
+
+static int h616_set_clock(uint32_t divider)
+{
+	SD_CLKCR = 0;
+	return h616_update_clock(divider);
+}
+
+static int h616_command(uint32_t command, uint32_t argument, uint32_t flags)
+{
+	SD_RINTR = 0xffffffffu;
+	SD_CARG = argument;
+	SD_CMDR = SD_CMD_START | (command & 0x3fu) | flags;
+	if (h616_wait_interrupt(SD_INT_CMD_DONE) < 0)
+		return -1;
+	return 0;
+}
+
+static int h616_transfer(uint8_t *buffer, uint32_t words, int write)
+{
+	while (words)
+	{
+		uint32_t batch = words > 16 ? 16 : words;
+		if (h616_wait_interrupt(write ? SD_INT_TX_REQ : SD_INT_RX_REQ) < 0)
+			return -1;
+		for (uint32_t i = 0; i < batch; ++i)
+		{
+			if (write)
+			{
+				const uint32_t *source = (const uint32_t *)buffer;
+				SD_FIFO = source[i];
+			}
+			else
+			{
+				uint32_t *destination = (uint32_t *)buffer;
+				destination[i] = SD_FIFO;
+			}
+		}
+		buffer += batch * sizeof(uint32_t);
+		words -= batch;
+	}
+	return h616_wait_interrupt(SD_INT_DATA_OVER);
+}
+
+int sd_init(void)
+{
+	uint32_t response;
+	uint32_t timeout;
+
+	SD_GCTRL = SD_GCTRL_SOFT_RESET | SD_GCTRL_FIFO_RESET | SD_GCTRL_DMA_RESET;
+	timeout = SD_TIMEOUT;
+	while ((SD_GCTRL & (SD_GCTRL_SOFT_RESET | SD_GCTRL_FIFO_RESET | SD_GCTRL_DMA_RESET)) && timeout--)
+		;
+	if (!timeout)
+		return -1;
+
+	SD_GCTRL = SD_GCTRL_ACCESS_AHB;
+	SD_WIDTH = 0;
+	SD_TMOUT = 0xffffffffu;
+	SD_FTRGL = 0x20070008u;
+	SD_BLKSZ = SECTOR_SIZE;
+	SD_BCNTR = 0;
+	SD_IMASK = 0xffffffffu;
+	if (h616_set_clock(30) < 0)
+		return -1;
+
+	if (h616_command(CMD0, 0, SD_CMD_SEND_INIT) < 0)
+		return -1;
+
+	/* CMD8 is optional on older cards. */
+	h616_sdhc = 0;
+	if (h616_command(CMD8, 0x1aau, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) == 0)
+		h616_sdhc = 1;
+
+	for (timeout = 1000; timeout; --timeout)
+	{
+		if (h616_command(CMD55, 0, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) < 0)
+			return -1;
+		if (h616_command(ACMD41, h616_sdhc ? 0x40ff8000u : 0x00ff8000u,
+			SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) < 0)
+			return -1;
+		response = SD_RESP0;
+		if (response & 0x80000000u)
+		{
+			h616_sdhc = (response & 0x40000000u) != 0;
+			break;
+		}
+	}
+	if (!timeout)
+		return -1;
+
+	if (h616_command(CMD2, 0, SD_CMD_RESP_EXPIRE | SD_CMD_LONG_RESP | SD_CMD_CHK_RESP_CRC) < 0 ||
+		h616_command(CMD3, 0, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) < 0)
+		return -1;
+	h616_rca = SD_RESP0 >> 16;
+	if (h616_command(CMD7, h616_rca << 16, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) < 0)
+		return -1;
+	if (!h616_sdhc && h616_command(CMD16, SECTOR_SIZE, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC) < 0)
+		return -1;
+	return h616_set_clock(2);
+}
+
+int block_read_multi(uint32_t lba, uint32_t count, uint8_t *buffer)
+{
+	uint32_t argument;
+	if (!buffer || !count || count > 0xffffu)
+		return -1;
+	argument = h616_sdhc ? lba : lba * SECTOR_SIZE;
+	SD_BLKSZ = SECTOR_SIZE;
+	SD_BCNTR = count * SECTOR_SIZE;
+	if (h616_command(CMD18, argument, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC |
+		SD_CMD_DATA_EXPIRE | SD_CMD_SEQUENCE) < 0)
+		return -1;
+	if (h616_transfer(buffer, count * (SECTOR_SIZE / sizeof(uint32_t)), 0) < 0)
+		return -1;
+	return h616_command(CMD12, 0, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC);
+}
+
+int block_write_multi(uint32_t lba, uint32_t count, const uint8_t *buffer)
+{
+	uint32_t argument;
+	if (!buffer || !count || count > 0xffffu)
+		return -1;
+	argument = h616_sdhc ? lba : lba * SECTOR_SIZE;
+	SD_BLKSZ = SECTOR_SIZE;
+	SD_BCNTR = count * SECTOR_SIZE;
+	if (h616_command(CMD25, argument, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC |
+		SD_CMD_DATA_EXPIRE | SD_CMD_WRITE | SD_CMD_SEQUENCE) < 0)
+		return -1;
+	if (h616_transfer((uint8_t *)buffer, count * (SECTOR_SIZE / sizeof(uint32_t)), 1) < 0)
+		return -1;
+	return h616_command(CMD12, 0, SD_CMD_RESP_EXPIRE | SD_CMD_CHK_RESP_CRC);
+}
+
+#endif

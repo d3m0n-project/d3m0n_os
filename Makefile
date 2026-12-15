@@ -4,6 +4,11 @@ OBJCOPY				= arm-none-eabi-objcopy
 
 QEMU				= qemu-system-arm
 
+
+CPU					= cortex-a53
+QEMU_CPU			= max
+QEMU_DISPLAY			?= $(if $(shell xdpyinfo >/dev/null 2>&1 && echo yes),gtk,none)
+
 # default config
 DEBUG				= 0
 DEBUG_OUTLINE		= 0
@@ -12,6 +17,7 @@ SHOW_IMAGE_STATUS	= 0
 TRACK_MEMORY_USAGE	= 0
 USE_GDB				= 0
 BUILD_APPS			= 1
+QEMU_EMULATION		= 1
 
 ifeq ($(USE_ADMIN), 1)
 	SUDO_EXECUTABLE	= sudo
@@ -46,7 +52,7 @@ D_FILES				= $(O_FILES:.o=.d)
 
 DISK				?= disk.img
 
-VERSION				= 2.0.93
+VERSION				= 2.0.94
 VERSION_NAME		= outset
 
 IMG_ROOT_NAME		= d3m0n_os_$(VERSION_NAME)_$(VERSION).img
@@ -58,25 +64,27 @@ ELF					= $(OBJ_DIR)/kernel.elf
 
 IMG_SIZE			?= 256
 
-LD_FLAGS			= -T linker.ld -lgcc -Wl,-e,_start
+LINKER_SCRIPT		= $(if $(filter 1,$(QEMU_EMULATION)),linker-qemu.ld,linker.ld)
+LD_FLAGS			= -T $(LINKER_SCRIPT) -lgcc -Wl,-e,_start
 C_FLAGS				= -Wall -Wextra -Werror -ffreestanding -nostdlib -O2 \
-					  -Iincludes -mcpu=arm1176jzf-s -marm -fno-omit-frame-pointer -mno-apcs-frame \
+					  -Iincludes -mcpu=$(CPU) -marm -fno-omit-frame-pointer -mno-apcs-frame \
 					  -MMD -MP \
 					  -D DEBUG=$(DEBUG) \
 					  -D DEBUG_OUTLINE=$(DEBUG_OUTLINE) \
 					  -D KERNEL_VERSION=\"$(VERSION)\" \
 					  -D KERNEL_VERSION_NAME=\"$(VERSION_NAME)\" \
 					  -D SHOW_IMAGE_STATUS=$(SHOW_IMAGE_STATUS) \
-					  -D TRACK_MEMORY_USAGE=$(TRACK_MEMORY_USAGE)
+					  -D TRACK_MEMORY_USAGE=$(TRACK_MEMORY_USAGE) \
+					  -D D3M0N_QEMU=$(QEMU_EMULATION)
 
-QEMU_OPTIONS		= -machine raspi1ap \
-					  -cpu arm1176 \
+QEMU_OPTIONS		= -machine raspi2b \
+					  -cpu $(QEMU_CPU) \
 					  -serial mon:stdio \
-					  -m 512M \
+					  -m 1G \
 					  -sd $(DISK) \
 					  -kernel $(OBJ_DIR)/kernel.elf \
 					  -usb -device usb-kbd -device usb-mouse \
-				  	  -display gtk
+					  -display $(QEMU_DISPLAY)
 
 ifneq ($(DEBUG),0)
 C_FLAGS				+= -g3
@@ -106,7 +114,7 @@ define onoff
 $(if $(filter 1,$(1)),$(COLOR_SUCCESS)ENABLED$(R),$(COLOR_ERROR)DISABLED$(R))
 endef
 
-VARS := DEBUG DEBUG_OUTLINE USE_ADMIN SHOW_IMAGE_STATUS TRACK_MEMORY_USAGE USE_GDB BUILD_APPS
+VARS := DEBUG DEBUG_OUTLINE USE_ADMIN SHOW_IMAGE_STATUS TRACK_MEMORY_USAGE USE_GDB BUILD_APPS CPU QEMU_EMULATION
 MSG_OUTLINE_COLOR=$(C1)
 MSG_COLOR=$(C3)
 show-config:
@@ -147,7 +155,7 @@ config:
 
 $(O_FILES): $(CONFIG_FILE)
 
-$(NAME): $(O_FILES) linker.ld
+$(NAME): $(O_FILES) $(LINKER_SCRIPT)
 	@mkdir -p $(BUILD_DIR)
 	@mkdir -p $(OBJ_DIR)
 

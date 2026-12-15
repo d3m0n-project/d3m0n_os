@@ -3,6 +3,7 @@
 #include  "memory/memory.h"
 #include "proc/elf.h"
 #include "proc/proc.h"
+#include "platform.h"
 
 #define L1_ENTRIES				4096
 #define L1_ALIGNMENT			0x4000
@@ -48,6 +49,16 @@ void	mmu_write_ttbr0(uint32_t value)
 {
 	asm volatile(
 		"mcr p15, 0, %0, c2, c0, 0"
+		:
+		: "r"(value)
+		: "memory"
+	);
+}
+
+static inline void mmu_write_ttbcr(uint32_t value)
+{
+	asm volatile(
+		"mcr p15, 0, %0, c2, c0, 2"
 		:
 		: "r"(value)
 		: "memory"
@@ -144,10 +155,13 @@ void	mmu_cache_enable(void)
 
 	uint32_t sctlr = mmu_read_sctlr();
 	sctlr |= (1u << 0);    // MMU enabled
-	sctlr |= (1u << 23);   // extended page table format (APX/XN)
+	sctlr |= (1u << 23);   // extended short-descriptor page-table format
 	sctlr |= (1u << 2);    // data cache (C) enabled
 	sctlr |= (1u << 12);   // instruction cache (I) enabled
 	mmu_write_sctlr(sctlr);
+	/* Enabling the MMU changes instruction and data translation.  Cortex-A53
+	 * requires an instruction synchronization barrier before continuing. */
+	asm volatile("isb" ::: "memory");
 	mmu_barrier();
 }
 
@@ -349,16 +363,30 @@ static int	map_range(uint32_t *l1, uintptr_t vaddr, uintptr_t paddr, size_t size
 
 void	mmu_setup(void)
 {
+	#if D3M0N_QEMU
+	 uint32_t boot_sctlr = mmu_read_sctlr();
+	 boot_sctlr &= ~((1u << 0) | (1u << 2) | (1u << 12));
+	 asm volatile(
+		 "mcr p15, 0, %0, c1, c0, 0\n"
+		 "isb\n"
+		 :
+		 : "r"(boot_sctlr)
+		 : "memory"
+	 );
+	#endif
 	// all unmaped
 	for (unsigned i = 0; i < L1_ENTRIES; ++i)
 		mmu_table[i] = 0;
 
 
-	// all 512Mb ram
-	for (unsigned i = 0; i < 512; ++i)
+	/* Keep the kernel and heap identity mapped.  Raspberry Pi starts RAM at
+	 * zero, while H616 boards normally expose DRAM at 0x40000000. */
+	unsigned ram_section = PLATFORM_DRAM_BASE >> 20;
+	unsigned ram_sections = PLATFORM_DRAM_SIZE >> 20;
+	for (unsigned i = 0; i < ram_sections; ++i)
 	{
-		uint32_t address = i << 20;
-		mmu_table[i] = section_descriptor(
+		uint32_t address = (ram_section + i) << 20;
+		mmu_table[ram_section + i] = section_descriptor(
 			address,
 			AP_PRIV_RW_USER_NONE,
 			1,	  // cacheable
@@ -368,8 +396,14 @@ void	mmu_setup(void)
 	}
 
 
-	// peripherals addresses 0x20000000 - 0x20FFFFFF
-	for (unsigned i = 512; i < 528; ++i)
+	/* Keep SoC MMIO uncached. H616 uses several blocks below 0x06000000;
+	 * the QEMU compatibility board places them at 0x3F000000. */
+	unsigned peripheral_section = PLATFORM_PERIPHERAL_BASE >> 20;
+	/* QEMU's Raspberry Pi 2 model exposes the peripheral bus from
+	 * 0x3f000000 through 0x3fffffff.  Keep the whole window mapped so that
+	 * UART, timer, GPIO, USB, and framebuffer accesses all remain valid. */
+	unsigned peripheral_sections = D3M0N_QEMU ? 16 : 6;
+	for (unsigned i = peripheral_section; i < peripheral_section + peripheral_sections; ++i)
 	{
 		uint32_t address = i << 20;
 		mmu_table[i] = section_descriptor(
@@ -380,9 +414,10 @@ void	mmu_setup(void)
 			1	  // no execute
 		);
 	}
-
 	mmu_write_dacr(1);
 
+	// Use the short-descriptor format expected by the tables below.
+	mmu_write_ttbcr(0);
 
 	// set table ptr
 	mmu_write_ttbr0((uint32_t)mmu_table);
@@ -391,8 +426,22 @@ void	mmu_setup(void)
 	mmu_invalidate_tlb(); // cleanup
 	mmu_barrier();
 
+	#if D3M0N_QEMU
+	uint32_t sctlr = mmu_read_sctlr();
+	sctlr |= (1u << 0); // MMU enabled
+	sctlr |= (1u << 23); // extended short-descriptor page-table format
+	sctlr &= ~((1u << 2) | (1u << 12)); // keep QEMU caches disabled
+	asm volatile(
+		"mcr p15, 0, %0, c1, c0, 0\n"
+		"isb\n"
+		:
+		: "r"(sctlr)
+		: "memory"
+	);
+	#else
 	// enable MMU + data + instruction caches with proper Arm11 warm-up
 	mmu_cache_enable();
+	#endif
 }
 
 void	mmu_switch_table(uint32_t *table)
@@ -461,7 +510,7 @@ t_address_space	address_space_create(void *image_ptr, size_t size, uint32_t vadd
 	uint32_t	clear_end;
 	if (!proc_mmu_table)
 		return (t_address_space){0};
-	for (unsigned i = 0; i < 528; ++i)
+	for (unsigned i = 0; i < L1_ENTRIES; ++i)
 		proc_mmu_table[i] = mmu_table[i];
 	image_end = (uint64_t)vaddr_base + size;
 	clear_start = vaddr_base & ~(uint32_t)0xFFFFF;

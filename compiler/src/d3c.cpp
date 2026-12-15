@@ -219,7 +219,8 @@ int main(int argc, char **argv)
 	arguments.emplace_back("-nostdlib");
 	arguments.emplace_back("-fpic");
 	arguments.emplace_back("-fpie");
-	arguments.emplace_back("-mcpu=arm1176jzf-s");
+	arguments.emplace_back("-mcpu=cortex-a53");
+	arguments.emplace_back("-marm");
 	arguments.emplace_back("-DD3C_COMPILER_BUILD_VERSION=" + to_string(D3C_BUILD_VERSION));
 	//arguments.emplace_back("-O2"); // TODO: handle optimizations
 	#if INCLUDE_SDK == 1
@@ -248,8 +249,6 @@ int main(int argc, char **argv)
 		if (use_group)
 			arguments.emplace_back("-Wl,--end-group");
 
-		arguments.emplace_back("-pie");
-		
 		#if INCLUDE_SDK == 1
 		const string linker_archive = "/proc/self/fd/" + to_string(fd_linker);
 		arguments.emplace_back("-T");

@@ -46,12 +46,21 @@ _vectors:
 
 
 _start:
+	/* The kernel is currently single-core.  Park secondary Cortex-A53 cores
+	 * before they can touch the shared MMU, BSS, or process state. */
+	mrc	p15, 0, r0, c0, c0, 5
+	tst	r0, #3
+	bne	secondary_core_hang
+
 	# go to supervisor mode
 	msr cpsr_c, #0xD3
 
 
 	# copy exception vectors to addr 0
 	ldr r0, =_vectors
+	/* H616 boots with its vector base controlled by the firmware. */
+	mcr p15, 0, r0, c12, c0, 0
+	isb
 	mov r1, #0
 	mov r2, #64
 
@@ -116,6 +125,10 @@ bss_done:
 hang:
 	wfe
 	b	hang
+
+secondary_core_hang:
+	wfe
+	b	secondary_core_hang
 
 
 

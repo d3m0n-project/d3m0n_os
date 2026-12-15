@@ -6,7 +6,9 @@
 #include "stdlib.h"
 #include "../../compiler/sdk/lib/app/events.h"
 
-#define USB_BASE			(PERIPHERAL_BASE + 0x00980000)
+#if D3M0N_QEMU
+
+#define USB_BASE			PLATFORM_USB_BASE
 
 #define REG32(x)			(*(volatile uint32_t *)(USB_BASE + (x)))
 
@@ -267,6 +269,14 @@ static int	usb_port_reset(void)
 
 void	usb_init(void)
 {
+#if !D3M0N_QEMU
+	/* H616 exposes a MUSB host at this address, not the DWC2 block used by
+	 * the QEMU/Raspberry Pi implementation.  Leave it disabled until the
+	 * MUSB host-transfer engine is implemented rather than probing unrelated
+	 * registers during native boot. */
+	log("USB: H616 host controller support is not enabled\n", LOG_WARNING);
+	return;
+#else
 	GAHBCFG = 0;
 	GUSBCFG |= GUSBCFG_FORCE_HOST;
 	usleep(25000);
@@ -284,6 +294,7 @@ void	usb_init(void)
 	GINTMSK = 0;
 	HAINTMSK = 1;
 	GAHBCFG = GAHBCFG_DMA_EN | GAHBCFG_GLBL_INTR;
+#endif
 }
 
 static int	usb_transfer_ex(uint8_t addr, uint8_t speed_low, uint8_t ep, uint8_t in, uint32_t ep_type, uint16_t mps, uint32_t pid, uint8_t *buf, uint16_t len)
@@ -906,6 +917,9 @@ int	usb_enumerate(void)
 	uint8_t	device_class;
 	int		ret;
 
+#if !D3M0N_QEMU
+	return -1;
+#else
 	memset(&g_mouse, 0, sizeof(g_mouse));
 	memset(&g_keyboard, 0, sizeof(g_keyboard));
 	memset(&g_root_device, 0, sizeof(g_root_device));
@@ -932,4 +946,54 @@ int	usb_enumerate(void)
 	}
 	log("USB: enumeration complete\n", LOG_SUCCESS);
 	return 0;
+#endif
 }
+
+#else
+
+void usb_init(void)
+{
+	log("USB: H616 host controller support is not enabled\n", LOG_WARNING);
+}
+
+int usb_enumerate(void)
+{
+	return -1;
+}
+
+int usb_mouse_poll(void (*click_handler)(int, int, unsigned int))
+{
+	(void)click_handler;
+	return -1;
+}
+
+int usb_keyboard_poll(void (*key_handler)(int, bool, uint32_t))
+{
+	(void)key_handler;
+	return -1;
+}
+
+void usb_mouse_redraw(void) {}
+void usb_mouse_hide(void) {}
+int usb_control_transfer(uint8_t addr, usb_setup_t *setup, uint8_t *buf)
+{
+	(void)addr;
+	(void)setup;
+	(void)buf;
+	return -1;
+}
+int usb_get_descriptor(uint8_t addr, uint8_t type, uint8_t *buf)
+{
+	(void)addr;
+	(void)type;
+	(void)buf;
+	return -1;
+}
+int usb_set_address(uint8_t new_addr)
+{
+	(void)new_addr;
+	return -1;
+}
+void reset_saved_mouse_pixels(void) {}
+
+#endif

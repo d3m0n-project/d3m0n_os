@@ -2,11 +2,18 @@
 #define LCD_H
 
 #include "types.h"
+#include "platform.h"
 
+#if D3M0N_QEMU
 #define PIN_LCD_DC		25
 #define PIN_LCD_RST		27
 
 #define PIN_LCD_LIGHT	5
+#else
+#define PIN_LCD_DC		H616_LCD_DC_PIN
+#define PIN_LCD_RST		H616_LCD_RST_PIN
+#define PIN_LCD_LIGHT	H616_LCD_LIGHT_PIN
+#endif
 
 void	lcd_clear(uint16_t color);
 int		lcd_init();

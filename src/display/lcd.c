@@ -122,7 +122,7 @@ void	lcd_drawrect(int x, int y, int w, int h, uint16_t color)
 	}
 
 	spi_begin();
-	lcd_set_window(x, y, x + w, y + h);
+	lcd_set_window(x, y, x + w - 1, y + h - 1);
 	gpio_digitalWrite(PIN_LCD_DC, 1);
 
 	uint32_t remaining = total;

@@ -9,7 +9,7 @@
 #undef malloc
 #undef free
 
-#if DEBUG == 1
+#if DEBUG == 1 && D3M0N_QEMU
 #include "protocol/mailbox.h"
 static volatile uint32_t	g_framebuffer_mbox[35]  __attribute__((aligned(16)));
 #else
@@ -23,6 +23,9 @@ uint32_t	DISPLAY_COLORS[17] = { 0x00000000, 0xff000000, 0xff0000bf, 0xff0000ff, 
 static uint32_t	*g_draw_target;
 static int		g_draw_target_width;
 static int		g_draw_target_height;
+#if !D3M0N_QEMU
+static uint32_t	*g_native_framebuffer;
+#endif
 
 void	display_set_draw_target(uint32_t *pixels, int width, int height)
 {
@@ -41,11 +44,29 @@ void	display_clear_draw_target(void)
 uintptr_t	get_fb_addr(int *pitch)
 {
 	*pitch = 0;
-#if DEBUG == 1
+#if DEBUG == 1 && D3M0N_QEMU
 	*pitch = fb_req.pitch;
 	return fb_req.fb_addr;
 #else
+	#if !D3M0N_QEMU
+	*pitch = SCREEN_WIDTH * (int)sizeof(uint32_t);
+	return (uintptr_t)g_native_framebuffer;
+	#else
 	return 0;
+	#endif
+#endif
+}
+
+void display_present_region(int x, int y, int w, int h, const uint32_t *pixels)
+{
+#if !D3M0N_QEMU
+	lcd_blit_argb32_to_rgb565(x, y, w, h, pixels);
+#else
+	(void)x;
+	(void)y;
+	(void)w;
+	(void)h;
+	(void)pixels;
 #endif
 }
 
@@ -73,11 +94,15 @@ void	put_pixel(int x, int y, uint32_t color)
 		return;
 	if ((color & 0xFF000000) == 0x00000000) // TODO: real transparency
 		return;
-	#if DEBUG == 1
+	#if DEBUG == 1 && D3M0N_QEMU
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
 	fb[y * (fb_req.pitch / 4) + x] = color;
 	#else
+	#if !D3M0N_QEMU
+	if (g_native_framebuffer)
+		g_native_framebuffer[y * SCREEN_WIDTH + x] = color;
 	lcd_drawrect(x, y, 1, 1, rgb888_to_rgb565(color));
+	#endif
 	#endif
 }
 
@@ -91,14 +116,17 @@ uint32_t	get_pixel(int x, int y)
 	}
 	if (x < 0 || (uint32_t)x >= SCREEN_WIDTH || y < 0 || (uint32_t)y >= SCREEN_HEIGHT)
 		return 0;
-	#if DEBUG == 1
+	#if DEBUG == 1 && D3M0N_QEMU
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
 	return fb[y * (fb_req.pitch / 4) + x];
+	#elif !D3M0N_QEMU
+	if (g_native_framebuffer)
+		return g_native_framebuffer[y * SCREEN_WIDTH + x];
 	#endif
 	return 0; // TODO: real lcd get pixel
 }
 
-#if DEBUG == 1
+#if DEBUG == 1 && D3M0N_QEMU
 void	draw_qemu_outline()
 {
 	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
@@ -121,7 +149,7 @@ void	draw_hline(int x, int y, int w, uint32_t color)
 			put_pixel(x + i, y, color);
 		return;
 	}
-	#if DEBUG == 1
+	#if DEBUG == 1 || !D3M0N_QEMU
 	for (int i=0; i<w; i++)
 		put_pixel(x + i, y, color);
 	#else
@@ -137,7 +165,7 @@ void	draw_vline(int x, int y, int h, uint32_t color)
 			put_pixel(x, y + i, color);
 		return;
 	}
-	#if DEBUG == 1
+	#if DEBUG == 1 || !D3M0N_QEMU
 	for (int i=0; i<h; i++)
 		put_pixel(x, y + i, color);
 	#else
@@ -153,7 +181,7 @@ void	draw_rect(int x, int y, int w, int h, uint32_t color)
 			draw_hline(x, y + j, w, color);
 		return;
 	}
-	#if DEBUG == 1
+	#if DEBUG == 1 || !D3M0N_QEMU
 	for(int j=0; j<h; j++)
 		draw_hline(x, y + j, w, color);
 	#else
@@ -368,16 +396,15 @@ void	draw_bmp(int x, int y, int w, int h, BmpTexture *texture, uint32_t override
 	const int	tex_h = texture->height;
 
 	// faster lcd
-	#if DEBUG == 0
+	#if !D3M0N_QEMU
 	if (w == tex_w && h == tex_h)
 	{
-		//if (((override_color >> 24) & 0xFF) == 0xFF)
-		goto generic;
-		lcd_blit_argb32_to_rgb565(x, y, w, h, texture->pixels);
-		return;
+		if (((override_color >> 24) & 0xFF) == 0xFF)
+		{
+			lcd_blit_argb32_to_rgb565(x, y, w, h, texture->pixels);
+			return;
+		}
 	}
-
-	generic:
 	#endif
 	{
 		const float scale_x = (float)tex_w / w;
@@ -490,7 +517,7 @@ int	draw_png(int x, int y, int w, int h, const char *path)
 }
 
 
-#if DEBUG == 1
+#if DEBUG == 1 && D3M0N_QEMU
 int framebuffer_init(uint32_t width, uint32_t height, uint32_t bpp)
 {
 	g_framebuffer_mbox[0] = sizeof(g_framebuffer_mbox);
@@ -635,7 +662,7 @@ void	draw_text_at(int x, int y, int font_size, const char *text, uint32_t color,
 
 int display_init()
 {
-	#if DEBUG == 1
+	#if DEBUG == 1 && D3M0N_QEMU
 	if(!framebuffer_init(640, 480, 32))
 	{
 		log("Framebuffer allocated!\n", LOG_SUCCESS);
@@ -651,6 +678,12 @@ int display_init()
 	#else
 	if(!lcd_init())
 	{
+		#if !D3M0N_QEMU
+		g_native_framebuffer = (uint32_t *)kmalloc(SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+		if (!g_native_framebuffer)
+			return 1;
+		memset(g_native_framebuffer, 0, SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+		#endif
 		log("LCD Display initialized successfully!\n", LOG_SUCCESS);
 		lcd_backlight(true);
 		lcd_clear(rgb888_to_rgb565(DISPLAY_COLORS[MAGENTA]));

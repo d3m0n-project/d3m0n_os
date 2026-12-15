@@ -146,7 +146,10 @@ int process_context_valid(t_process *p)
 	if (p->mode == PROCESS_USER && mode != 0x1f && mode != 0x10)
 		return 0;
 
-	if (f[14] & 3)
+	/* ARM instructions require word alignment; Thumb instructions only
+	 * require halfword alignment.  The saved SPSR records the state in
+	 * which the interrupted user code was executing. */
+	if (f[14] & ((f[0] & (1u << 5)) ? 1u : 3u))
 		return 0;
 
 	return 1;

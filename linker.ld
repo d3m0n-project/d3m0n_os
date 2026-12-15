@@ -2,8 +2,8 @@ ENTRY(_start)
 
 SECTIONS
 {
-	/* loads firmware at 0x8000 */
-    . = 0x00008000;
+	/* H616 DRAM is mapped from 0x40000000; leave room for the boot header. */
+    . = 0x40080000;
 
     .vectors : ALIGN(32)
     {

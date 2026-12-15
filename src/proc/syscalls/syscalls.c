@@ -629,6 +629,7 @@ int	sys_surface_update(uint32_t surface_addr, uint32_t a1, uint32_t a2, uint32_t
 				x++;
 			}
 			memcpy(framebuffer + (row + TOPBAR_HEIGHT) * pitch + start * sizeof(uint32_t), src + start, (x - start) * sizeof(uint32_t));
+			display_present_region((int)start, (int)(row + TOPBAR_HEIGHT), (int)(x - start), 1, src + start);
 			mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)(framebuffer + (row + TOPBAR_HEIGHT) * pitch + start * sizeof(uint32_t)), (x - start) * sizeof(uint32_t));
 		}
 	}

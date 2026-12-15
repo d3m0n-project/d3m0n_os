@@ -150,6 +150,14 @@ void timer_handler(void)
 
 void irq_dispatch(void)
 {
+	#if !D3M0N_QEMU
+	uint32_t iar = GICC_IAR;
+	uint32_t irq = iar & 0x3FFu;
+	if (irq == H616_TIMER_IRQ)
+		timer_handler();
+	GICC_EOIR = iar;
+	return;
+	#endif
 	uint32_t pending = IRQ_PENDING_1;
 	if (pending & (1 << 1))
 	{

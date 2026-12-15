@@ -7,7 +7,7 @@ APP_INFO(
 	"Messages",
 	1.0,
 	"4re5 group",
-	"Official d3mon messaging app",
+	"Official D3M0N messaging app",
 	"icon.ico"
 )
 
