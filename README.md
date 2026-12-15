@@ -44,6 +44,14 @@ More info about the main project [here](https://github.com/d3m0n-project).
 
 
 ## Installation
+
+d3m0n os is available on these devices:
+|device name  |build command             |link                                     |supported|
+|-------------|--------------------------|-----------------------------------------|---------|
+| cellphone 1 |`make export DEVICE=c1`   | [product link](https://d3m0n.4re5.com/) | ✅     |
+| watch 1     |`make export DEVICE=w1`   | [product link](https://d3m0n.4re5.com/) | 🔴     |
+
+
 ### Flash pre-built image
 Just download lastest [release](https://github.com/d3m0n-project/d3m0n_os/releases) and flash it using Balena Etcher
 <details>
