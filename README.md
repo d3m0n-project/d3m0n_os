@@ -1,5 +1,12 @@
-# ![icon](https://avatars.githubusercontent.com/u/136185636?s=40&u=76e3b4569d8be273bb0358ae3c71fcdf7c7b2d6b&v=4) d3m0n os (C) 2026 4re5 group
-
+<div align="center">
+	<h1 align="center">
+		<img src="https://avatars.githubusercontent.com/u/136185636?s=40&u=76e3b4569d8be273bb0358ae3c71fcdf7c7b2d6b&v=4" alt="project_icon">
+		d3m0n os (c) 2026 4re5 group
+	</h1>
+	<p>
+		Official firmware for the d3m0n devices.
+	</p>
+</div>
 
 <p align="center">
     <a href="https://github.com/d3m0n-project/d3m0n_os/releases/latest"><img alt="Release" src="https://img.shields.io/github/release/d3m0n-project/d3m0n_os.svg?style=flat-square"></a>
@@ -7,12 +14,11 @@
   <img src="https://github.com/d3m0n-project/d3m0n_os/actions/workflows/doxygen.yml/badge.svg">
     <a href="https://github.com/d3m0n-project/d3m0n_os/blob/master/LICENSE.md"><img alt="Software License" src="https://img.shields.io/badge/license-GPL3-brightgreen.svg?style=flat-square"></a>
     <a href="https://github.com/d3m0n-project/d3m0n_os/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/d3m0n-project/d3m0n_os"/></a>
-    <a href="https://twitter.com/intent/follow?screen_name=4re5group"><img src="https://img.shields.io/twitter/follow/4re5group?style=social&logo=twitter" alt="follow on Twitter"></a>
 </p>
-d3m0n OS is the official firmware for the d3m0n devices.
+
 
 > [!NOTE]
-> We had to remake the whole system from scratch in C instead of C++, the project is still in beta testing
+> This project is currently stil under research and developement, global release will start when hardware will be ready for sale.
 
 <!--![d3m0n_ssh](https://github.com/d3m0n-project/d3m0n_os/assets/71982379/c989aebe-c06f-4417-821c-ac0029023d80)-->
 
@@ -20,19 +26,20 @@ d3m0n OS is the official firmware for the d3m0n devices.
 
 > ## Summary
 >   1. [Project Overview](#overview)
->   2. [Installation](#installation)<br>
->   3. [Configuration](#configure-your-os)<br>
->   4. [SDK Documentation](https://d3m0n.4re5.com/d3m0n_os/)<br>
->   5. [About](#about)<br> 
+>   2. [Installation](#installation)
+>       - d3m0n c1
+>   3. [Configuration](#configure-your-os)
+>   4. [SDK Documentation](https://d3m0n.4re5.com/d3m0n_os/)
+>   5. [About](#about)
 >   6. [Version History](#version-history)
->   7. [Links](#links)<br>
+>   7. [Links](#links)
 
 
 
 ## Overview
-This project aims to contribute and maintain the official `d3m0n c1` firmware. More info about the main project [here](https://github.com/d3m0n-project/d3m0n_c1).
+This project aims to provide a stable offical firmware for d3m0n devices and help developers to build their own addons.
 
-> [!Note]
+More info about the main project [here](https://github.com/d3m0n-project).
 
 
 
