@@ -6,8 +6,8 @@ Security updates are provided for the latest supported release of d3m0n OS.
 
 | Version | Supported |
 | ------- | --------- |
-| < 2.1.0 | ❌       |
-|   2.1.0 | ✅       |
+| < 2.1.0 | ❌         |
+|   2.1.0 | ✅        |
 
 Only version **2.1.0 and newer supported releases** are eligible for security updates. Users are encouraged to upgrade to the latest version to receive security fixes and improvements.
 
