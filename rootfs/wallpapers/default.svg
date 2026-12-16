@@ -20,5 +20,5 @@
   <path d="M52 220 C66 214 80 226 76 240 C71 255 46 256 42 240 C40 231 43 224 52 220 Z" fill="url(#b)"/>
   <circle cx="204" cy="205" r="7" fill="#ff4a3d" opacity="0.7"/>
 
-  <text x="160" y="461" font-family="'Courier New', Courier, monospace" font-size="18" font-weight="bold" letter-spacing="4" text-anchor="middle" fill="#ffd9d6">d3m0n OS</text>
+  <text x="160" y="461" font-size="18" font-weight="bold" text-anchor="middle" fill="#ffd9d6">d3m0n OS</text>
 </svg>

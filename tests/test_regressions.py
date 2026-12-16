@@ -80,6 +80,16 @@ class RegressionTests(unittest.TestCase):
         wallpapers = list((ROOT / "rootfs/wallpapers").glob("*.svg"))
         self.assertGreaterEqual(len(wallpapers), 1)
 
+    def test_svg_text_supports_bold_weight_and_center_anchor(self):
+        source = self.read("compiler/sdk/lib/app/parsing/svg.h")
+        self.assertIn("unsigned text_start = i + c->tokens[i].size + 1", source)
+        self.assertIn("unsigned text_end = svg_skip_element(c, i, c->count)", source)
+        self.assertIn("if (c->tokens[j].type == SXML_STARTTAG)", source)
+        self.assertIn('svg_attr_text(c, i, "font-weight", weight, sizeof(weight))', source)
+        self.assertIn('svg_style_text(c, i, "font-weight", weight, sizeof(weight))', source)
+        self.assertIn("if (bold)", source)
+        self.assertIn('if (!strcmp(anchor, "middle"))', source)
+
     def test_user_facing_applications_have_build_targets(self):
         makefiles = sorted((ROOT / "applications").glob("**/Makefile"))
         self.assertGreaterEqual(len(makefiles), 10)

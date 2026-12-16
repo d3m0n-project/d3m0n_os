@@ -20,13 +20,14 @@ extern "C" {
 	#define APP_METADATA	__attribute__((section(".appmeta"), used))
 	#define APP_INFO(NAME, VERSION, AUTHOR, DESCRIPTION, ICON) \
 		asm( \
-			".section .appicon, \"a\", %progbits\n" \
+			".pushsection .appicon, \"a\", %progbits\n" \
 			".align 4\n" \
 			".global __appicon_start\n" \
 			".global __appicon_end\n" \
 			"__appicon_start:\n" \
 			".incbin \"" ICON "\"\n" \
 			"__appicon_end:\n" \
+			".popsection\n" \
 		); \
 		extern const unsigned char			__appicon_start[]; \
 		extern const unsigned char			__appicon_size[]; \

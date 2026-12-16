@@ -9,5 +9,6 @@
 	<path d="M0 400 C70 350 130 450 210 400 S290 370 320 390 V480 H0Z" fill="url(#a)"/>
 	<path d="M230 120 C268 108 292 150 266 174 S206 178 204 150 S212 126 230 120Z" fill="url(#a)"/>
 	<circle cx="80" cy="250" r="16" fill="#0c2e1d"/>
-	<text x="160" y="461" font-family="'Courier New', Courier, monospace" font-size="18" font-weight="bold" letter-spacing="4" text-anchor="middle" fill="#e6ffd6">d3m0n OS</text>
+
+	<text x="160" y="461" font-size="18" font-weight="bold" text-anchor="middle" fill="#e6ffd6">d3m0n OS</text>
 </svg>

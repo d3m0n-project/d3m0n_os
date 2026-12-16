@@ -31,52 +31,54 @@
 
 #include "png.h"
 
-#define SVG_TOKEN_COUNT 1024
-#define SVG_MAX_GRADIENTS 16
-#define SVG_MAX_GRADIENT_STOPS 8
+#define SVG_TOKEN_COUNT			1024
+#define SVG_MAX_GRADIENTS		16
+#define SVG_MAX_GRADIENT_STOPS	8
 
 typedef struct s_svg_gradient_stop
 {
-	double offset;
-	uint32_t color;
-} t_svg_gradient_stop;
+	double				offset;
+	uint32_t			color;
+}	t_svg_gradient_stop;
 
 typedef struct s_svg_gradient
 {
-	char id[32];
-	double x1, y1, x2, y2;
-	unsigned stop_count;
-	t_svg_gradient_stop stops[SVG_MAX_GRADIENT_STOPS];
-} t_svg_gradient;
+	char				id[32];
+	double				x1, y1, x2, y2;
+	unsigned			stop_count;
+	t_svg_gradient_stop	stops[SVG_MAX_GRADIENT_STOPS];
+}	t_svg_gradient;
 
 typedef struct s_svg_ctx
 {
 #ifdef __cplusplus
-	Display *display;
+	Display			*display;
 #endif
-	const char *buffer;
-	const sxmltok_t *tokens;
-	unsigned count;
-	int x, y, w, h;
-	double vx, vy, vw, vh;
-	double a, b, cc, d, e, f;
-	int blend_overlay;
-	uint32_t override_color;
-	unsigned gradient_count;
-	t_svg_gradient gradients[SVG_MAX_GRADIENTS];
+	const char		*buffer;
+	const sxmltok_t	*tokens;
+	unsigned		count;
+	int				x, y, w, h;
+	double			vx, vy, vw, vh;
+	double			a, b, cc, d, e, f;
+	int				blend_overlay;
+	uint32_t		override_color;
+	unsigned		gradient_count;
+	t_svg_gradient	gradients[SVG_MAX_GRADIENTS];
 } t_svg_ctx;
 
-static inline int svg_x(const t_svg_ctx *c, double v);
-static inline int svg_y(const t_svg_ctx *c, double v);
-static inline int svg_lenx(const t_svg_ctx *c, double v);
-static inline int svg_leny(const t_svg_ctx *c, double v);
+static inline int	svg_x(const t_svg_ctx *c, double v);
+static inline int	svg_y(const t_svg_ctx *c, double v);
+static inline int	svg_lenx(const t_svg_ctx *c, double v);
+static inline int	svg_leny(const t_svg_ctx *c, double v);
+static inline unsigned svg_skip_element(const t_svg_ctx *c, unsigned start, unsigned end);
 
-static inline void svg_put_pixel(t_svg_ctx *c, int x, int y, uint32_t color)
+static inline void	svg_put_pixel(t_svg_ctx *c, int x, int y, uint32_t color)
 {
 #ifdef __cplusplus
 	unsigned alpha = color >> 24;
 	if (!alpha)
 		return;
+
 	if (c->blend_overlay)
 	{
 		uint32_t background = c->display->get_pixel(x, y), blended = color & 0xff000000;
@@ -116,6 +118,7 @@ static inline int svg_eq(const char *a, unsigned n, const char *b)
 	unsigned i = 0;
 	while (i < n && b[i] && a[i] == b[i])
 		++i;
+
 	return i == n && b[i] == 0;
 }
 
@@ -126,6 +129,7 @@ static inline double svg_number(const char *s, unsigned n, double fallback)
 	int sign = 1, fraction = 0, seen = 0;
 	while (i < n && (s[i] == ' ' || s[i] == '\t'))
 		i++;
+
 	if (i < n && (s[i] == '-' || s[i] == '+'))
 	{
 		if (s[i] == '-')
@@ -141,6 +145,7 @@ static inline double svg_number(const char *s, unsigned n, double fallback)
 		}
 		if (s[i] < '0' || s[i] > '9')
 			break;
+
 		seen = 1;
 		if (fraction)
 		{
@@ -900,9 +905,15 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 		svg_attr(c, i, "y", &y);
 		svg_attr(c, i, "font-size", &size);
 		char text[128] = {0};
-		unsigned end = i + c->tokens[i].size + 1, length = 0;
-		for (unsigned j = i + 1; j < end && length + 1 < sizeof(text); j++)
+		unsigned text_start = i + c->tokens[i].size + 1;
+		unsigned text_end = svg_skip_element(c, i, c->count), length = 0;
+		for (unsigned j = text_start; j < text_end && length + 1 < sizeof(text); j++)
 		{
+			if (c->tokens[j].type == SXML_STARTTAG)
+			{
+				j += c->tokens[j].size;
+				continue;
+			}
 			if (c->tokens[j].type != SXML_CHARACTER)
 				continue;
 			unsigned count = c->tokens[j].endpos - c->tokens[j].startpos;
@@ -915,9 +926,19 @@ static inline void svg_render_tag(t_svg_ctx *c, unsigned i)
 		int text_x = svg_x(c, x), text_y = svg_y(c, y);
 		char anchor[32];
 		svg_attr_text(c, i, "text-anchor", anchor, sizeof(anchor));
+		char weight[32];
+		svg_attr_text(c, i, "font-weight", weight, sizeof(weight));
+		if (!weight[0])
+			svg_style_text(c, i, "font-weight", weight, sizeof(weight));
+		int bold = !strcmp(weight, "bold") || !strcmp(weight, "bolder") || svg_cnumber(weight) >= 600;
+		int text_width = c->display->text_width((int)size, text) + bold;
 		if (!strcmp(anchor, "middle"))
-			text_x -= c->display->text_width((int)size, text) / 2;
+			text_x -= text_width / 2;
+		else if (!strcmp(anchor, "end"))
+			text_x -= text_width;
 		c->display->draw_text_at(text_x, text_y, (int)size, text, fill);
+		if (bold)
+			c->display->draw_text_at(text_x + 1, text_y, (int)size, text, fill);
 #endif
 	}
 	else if (svg_eq(name, n, "rect"))

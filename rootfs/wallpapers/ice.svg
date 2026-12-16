@@ -10,5 +10,6 @@
 	<path d="M340 -20 V100 C290 110 284 62 244 56 S200 10 214 -20Z" fill="url(#a)"/>
 	<path d="M-20 300 C50 270 80 340 130 370 S200 450 170 500 H-20Z" fill="url(#a)"/>
 	<circle cx="214" cy="290" r="28" fill="#0c2238"/>
-	<text x="160" y="461" font-family="'Courier New', Courier, monospace" font-size="18" font-weight="bold" letter-spacing="4" text-anchor="middle" fill="#d8f6ff">d3m0n OS</text>
+
+	<text x="160" y="461" font-size="18" font-weight="bold" text-anchor="middle" fill="#d8f6ff">d3m0n OS</text>
 </svg>
