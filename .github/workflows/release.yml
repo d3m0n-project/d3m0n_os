@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: sudo apt install make gcc-arm-none-eabi -y
+        run: sudo apt install make gcc-arm-none-eabi parted dosfstools mtools rsync -y
 
       - name: Install Compiler
         run: make -C compiler
@@ -28,8 +28,11 @@ jobs:
       - name: Debug, prints PROG_VERSION
         run: echo "v${{ env.PROG_VERSION }}"
 
-      - name: Build
-        run: PATH="$PATH:$HOME/com.ares" make export
+      - name: Build C1 firmware
+        run: PATH="$PATH:$HOME/com.ares" make export DEVICE=C1
+
+      - name: Build W1 firmware
+        run: PATH="$PATH:$HOME/com.ares" make export DEVICE=W1
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -38,6 +41,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: v${{ env.PROG_VERSION }} - Build ${{ github.run_number }} (${{ github.sha }})
           generate_release_notes: false
-          files: export/*
+          files: export/*.img
           draft: false
           prerelease: false

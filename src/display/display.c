@@ -3,32 +3,32 @@
 #include "filesystem/filesystem.h"
 #include "memory/memory.h"
 #include "memory/mmu.h"
-#define malloc kmalloc
-#define free kfree
+#define malloc		kmalloc
+#define free		kfree
 #include "../../compiler/sdk/lib/app/parsing/png.h"
 #undef malloc
 #undef free
 
 #if D3M0N_QEMU_VIRTIO_GPU
-#include "display/virtio_gpu.h"
-static uint32_t	*g_virtio_framebuffer;
-static uint32_t	g_virtio_pitch;
+	#include "display/virtio_gpu.h"
+	static uint32_t	*g_virtio_framebuffer;
+	static uint32_t	g_virtio_pitch;
 #elif DEBUG == 1 && D3M0N_QEMU
-#include "protocol/mailbox.h"
-static volatile uint32_t	g_framebuffer_mbox[35]  __attribute__((aligned(16)));
+	#include "protocol/mailbox.h"
+	static volatile uint32_t	g_framebuffer_mbox[35]  __attribute__((aligned(16)));
 #else
-#include "display/lcd.h"
+	#include "display/lcd.h"
 #endif
 
 //static t_font				main_font;
 
 uint32_t	DISPLAY_COLORS[17] = { 0x00000000, 0xff000000, 0xff0000bf, 0xff0000ff, 0xff007fff, 0xff00ffff, 0xff00bf00, 0xff00ff00, 0xffbf5f00, 0xffff0000, 0xffbfbf00, 0xffffff00, 0xffbf00bf, 0xffff00ff, 0xff191919, 0xff7f7f7f, 0xffffffff};
 
-static uint32_t	*g_draw_target;
-static int		g_draw_target_width;
-static int		g_draw_target_height;
+static uint32_t		*g_draw_target;
+static int			g_draw_target_width;
+static int			g_draw_target_height;
 #if !D3M0N_QEMU
-static uint32_t	*g_native_framebuffer;
+	static uint32_t		*g_native_framebuffer;
 #endif
 
 void	display_set_draw_target(uint32_t *pixels, int width, int height)
@@ -56,10 +56,10 @@ uintptr_t	get_fb_addr(int *pitch)
 	return fb_req.fb_addr;
 #else
 	#if !D3M0N_QEMU
-	*pitch = SCREEN_WIDTH * (int)sizeof(uint32_t);
-	return (uintptr_t)g_native_framebuffer;
+		*pitch = SCREEN_WIDTH * (int)sizeof(uint32_t);
+		return (uintptr_t)g_native_framebuffer;
 	#else
-	return 0;
+		return 0;
 	#endif
 #endif
 }
@@ -119,17 +119,17 @@ void	put_pixel(int x, int y, uint32_t color)
 	if ((color & 0xFF000000) == 0x00000000) // TODO: real transparency
 		return;
 	#if D3M0N_QEMU_VIRTIO_GPU
-	volatile uint32_t *fb = g_virtio_framebuffer;
-	fb[y * (g_virtio_pitch / 4) + x] = color;
+		volatile uint32_t *fb = g_virtio_framebuffer;
+		fb[y * (g_virtio_pitch / 4) + x] = color;
 	#elif DEBUG == 1 && D3M0N_QEMU
-	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
-	fb[y * (fb_req.pitch / 4) + x] = color;
+		volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
+		fb[y * (fb_req.pitch / 4) + x] = color;
 	#else
-	#if !D3M0N_QEMU
-	if (g_native_framebuffer)
-		g_native_framebuffer[y * SCREEN_WIDTH + x] = color;
-	lcd_drawrect(x, y, 1, 1, rgb888_to_rgb565(color));
-	#endif
+		#if !D3M0N_QEMU
+			if (g_native_framebuffer)
+				g_native_framebuffer[y * SCREEN_WIDTH + x] = color;
+			lcd_drawrect(x, y, 1, 1, rgb888_to_rgb565(color));
+		#endif
 	#endif
 }
 
@@ -143,15 +143,16 @@ uint32_t	get_pixel(int x, int y)
 	}
 	if (x < 0 || (uint32_t)x >= SCREEN_WIDTH || y < 0 || (uint32_t)y >= SCREEN_HEIGHT)
 		return 0;
+
 	#if D3M0N_QEMU_VIRTIO_GPU
-	volatile uint32_t *fb = g_virtio_framebuffer;
-	return fb[y * (g_virtio_pitch / 4) + x];
-	#elif DEBUG == 1 && D3M0N_QEMU
-	volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
-	return fb[y * (fb_req.pitch / 4) + x];
+		volatile uint32_t *fb = g_virtio_framebuffer;
+		return fb[y * (g_virtio_pitch / 4) + x];
+		#elif DEBUG == 1 && D3M0N_QEMU
+		volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)fb_req.fb_addr;
+		return fb[y * (fb_req.pitch / 4) + x];
 	#elif !D3M0N_QEMU
-	if (g_native_framebuffer)
-		return g_native_framebuffer[y * SCREEN_WIDTH + x];
+		if (g_native_framebuffer)
+			return g_native_framebuffer[y * SCREEN_WIDTH + x];
 	#endif
 	return 0; // TODO: real lcd get pixel
 }
@@ -180,10 +181,10 @@ void	draw_hline(int x, int y, int w, uint32_t color)
 		return;
 	}
 	#if DEBUG == 1 || !D3M0N_QEMU
-	for (int i=0; i<w; i++)
-		put_pixel(x + i, y, color);
+		for (int i=0; i<w; i++)
+			put_pixel(x + i, y, color);
 	#else
-	lcd_drawrect(x, y, w, 1, rgb888_to_rgb565(color));
+		lcd_drawrect(x, y, w, 1, rgb888_to_rgb565(color));
 	#endif
 }
 
@@ -196,10 +197,10 @@ void	draw_vline(int x, int y, int h, uint32_t color)
 		return;
 	}
 	#if DEBUG == 1 || !D3M0N_QEMU
-	for (int i=0; i<h; i++)
-		put_pixel(x, y + i, color);
+		for (int i=0; i<h; i++)
+			put_pixel(x, y + i, color);
 	#else
-	lcd_drawrect(x, y, 1, h, rgb888_to_rgb565(color));
+		lcd_drawrect(x, y, 1, h, rgb888_to_rgb565(color));
 	#endif
 }
 
@@ -212,10 +213,10 @@ void	draw_rect(int x, int y, int w, int h, uint32_t color)
 		return;
 	}
 	#if DEBUG == 1 || !D3M0N_QEMU
-	for(int j=0; j<h; j++)
-		draw_hline(x, y + j, w, color);
+		for(int j=0; j<h; j++)
+			draw_hline(x, y + j, w, color);
 	#else
-	lcd_drawrect(x, y, w, h, rgb888_to_rgb565(color));
+		lcd_drawrect(x, y, w, h, rgb888_to_rgb565(color));
 	#endif
 }
 
@@ -587,8 +588,10 @@ int framebuffer_init(uint32_t width, uint32_t height, uint32_t bpp)
 	g_framebuffer_mbox[34] = MAILBOX_TAG_LAST;
 	if (!mailbox_call(g_framebuffer_mbox, MAILBOX_CH_PROP))
 		return -1;
+
 	if (g_framebuffer_mbox[1] != MAILBOX_RESPONSE_SUCCESS || g_framebuffer_mbox[28] == 0 || g_framebuffer_mbox[33] == 0)
 		return -1;
+
 	fb_req.width = g_framebuffer_mbox[5];
 	fb_req.height = g_framebuffer_mbox[6];
 	fb_req.virt_width = g_framebuffer_mbox[10];
@@ -607,12 +610,9 @@ static void	font_pixel(void *context, int x, int y, uint8_t coverage)
 {
 	uint32_t bg = get_pixel(x, y);
 	uint32_t fg = (uint32_t)(uintptr_t)context;
-	uint32_t r = (((fg >> 16) & 0xff) * coverage
-		+ ((bg >> 16) & 0xff) * (255 - coverage)) / 255;
-	uint32_t g = (((fg >> 8) & 0xff) * coverage
-		+ ((bg >> 8) & 0xff) * (255 - coverage)) / 255;
-	uint32_t b = ((fg & 0xff) * coverage
-		+ (bg & 0xff) * (255 - coverage)) / 255;
+	uint32_t r = (((fg >> 16) & 0xff) * coverage + ((bg >> 16) & 0xff) * (255 - coverage)) / 255;
+	uint32_t g = (((fg >> 8) & 0xff) * coverage + ((bg >> 8) & 0xff) * (255 - coverage)) / 255;
+	uint32_t b = ((fg & 0xff) * coverage + (bg & 0xff) * (255 - coverage)) / 255;
 
 	put_pixel(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
 }
@@ -626,13 +626,13 @@ void	draw_text(int x, int y, int w, int h, const char *text, uint32_t color, t_f
 		log("DRAW TEXT: No font provided, could not write\n", LOG_ERROR);
 		return;
 	}
-	if (!font->data || !font->units_per_em || h <= 0)
+	if (!font->data || !font->units_per_em || h <= 0 || font->ascender == font->descender)
 		return;
+
 	int cursor_x = x;
 	int cursor_y = y;
 	int line_height = h;
-	int baseline = y + ((int)font->ascender * h) /
-		(font->ascender - font->descender);
+	int baseline = y + ((int)font->ascender * h) / (font->ascender - font->descender);
 	(void)w;
 	for (uint32_t i = 0; text[i]; i++)
 	{
@@ -640,15 +640,12 @@ void	draw_text(int x, int y, int w, int h, const char *text, uint32_t color, t_f
 		{
 			cursor_x = x;
 			cursor_y += line_height;
-			baseline = cursor_y + ((int)font->ascender * h) /
-				(font->ascender - font->descender);
+			baseline = cursor_y + ((int)font->ascender * h) / (font->ascender - font->descender);
 			continue;
 		}
 		uint16_t glyph = ttf_glyph_for_codepoint(font, (uint8_t)text[i]);
-		ttf_render_glyph(font, glyph, cursor_x, baseline, h, h, font_pixel,
-			(void *)(uintptr_t)color);
-		cursor_x += (ttf_glyph_advance(font, glyph) * h) /
-			font->units_per_em;
+		ttf_render_glyph(font, glyph, cursor_x, baseline, h, h, font_pixel, (void *)(uintptr_t)color);
+		cursor_x += (ttf_glyph_advance(font, glyph) * h) / font->units_per_em;
 	}
 }
 
@@ -660,6 +657,7 @@ static int	text_width_for_size(const char *text, int font_size, t_font *font)
 
 	if (!text || !font || !font->data || !font->units_per_em || font_size <= 0)
 		return 0;
+
 	line_width = 0;
 	max_width = 0;
 	for (uint32_t i = 0; text[i]; i++)
@@ -672,8 +670,7 @@ static int	text_width_for_size(const char *text, int font_size, t_font *font)
 			continue;
 		}
 		glyph = ttf_glyph_for_codepoint(font, (uint8_t)text[i]);
-		line_width += (ttf_glyph_advance(font, glyph) * font_size)
-			/ font->units_per_em;
+		line_width += (ttf_glyph_advance(font, glyph) * font_size) / font->units_per_em;
 	}
 	if (line_width > max_width)
 		max_width = line_width;
@@ -687,56 +684,57 @@ void	draw_text_at(int x, int y, int font_size, const char *text, uint32_t color,
 	width = text_width_for_size(text, font_size, font);
 	if (width <= 0)
 		return;
+
 	draw_text(x, y, width, font_size, text, color, font);
 }
 
 int display_init()
 {
 	#if D3M0N_QEMU_VIRTIO_GPU
-	if (virtio_gpu_init(SCREEN_WIDTH, SCREEN_HEIGHT))
-	{
-		log("virtio-GPU initialization failed!\n", LOG_ERROR);
-		return 1;
-	}
-	g_virtio_framebuffer = virtio_gpu_framebuffer(&g_virtio_pitch);
-	if (!g_virtio_framebuffer || !g_virtio_pitch)
-	{
-		log("virtio-GPU framebuffer unavailable!\n", LOG_ERROR);
-		return 1;
-	}
-	log("virtio-GPU initialized successfully!\n", LOG_SUCCESS);
-	return 0;
-	#elif DEBUG == 1 && D3M0N_QEMU
-	if(!framebuffer_init(640, 480, 32))
-	{
-		log("Framebuffer allocated!\n", LOG_SUCCESS);
-		// draw screen outline
-		draw_qemu_outline();
-		draw_rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0x00000000);
-		mmu_clean_invalidate_dcache_range((uint32_t)fb_req.fb_addr, fb_req.fb_size);
-		return 0;
-	} else {
-		log("Framebuffer allocation failed!\n", LOG_ERROR);
-		return 1;
-	}
-	#else
-	if(!lcd_init())
-	{
-		#if !D3M0N_QEMU
-		g_native_framebuffer = (uint32_t *)kmalloc(SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
-		if (!g_native_framebuffer)
+		if (virtio_gpu_init(SCREEN_WIDTH, SCREEN_HEIGHT))
+		{
+			log("virtio-GPU initialization failed!\n", LOG_ERROR);
 			return 1;
-		memset(g_native_framebuffer, 0, SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
-		#endif
-		log("LCD Display initialized successfully!\n", LOG_SUCCESS);
-		lcd_backlight(true);
-		lcd_clear(rgb888_to_rgb565(DISPLAY_COLORS[MAGENTA]));
+		}
+		g_virtio_framebuffer = virtio_gpu_framebuffer(&g_virtio_pitch);
+		if (!g_virtio_framebuffer || !g_virtio_pitch)
+		{
+			log("virtio-GPU framebuffer unavailable!\n", LOG_ERROR);
+			return 1;
+		}
+		log("virtio-GPU initialized successfully!\n", LOG_SUCCESS);
 		return 0;
-	}
-	else
-	{
-		log("Display initialization failed!\n", LOG_ERROR);
-		return 1;
-	}
+	#elif DEBUG == 1 && D3M0N_QEMU
+		if(!framebuffer_init(640, 480, 32))
+		{
+			log("Framebuffer allocated!\n", LOG_SUCCESS);
+			// draw screen outline
+			draw_qemu_outline();
+			draw_rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0x00000000);
+			mmu_clean_invalidate_dcache_range((uint32_t)fb_req.fb_addr, fb_req.fb_size);
+			return 0;
+		} else {
+			log("Framebuffer allocation failed!\n", LOG_ERROR);
+			return 1;
+		}
+	#else
+		if(!lcd_init())
+		{
+			#if !D3M0N_QEMU
+				g_native_framebuffer = (uint32_t *)kmalloc(SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+				if (!g_native_framebuffer)
+					return 1;
+				memset(g_native_framebuffer, 0, SCREEN_WIDTH * SCREEN_HEIGHT * sizeof(uint32_t));
+			#endif
+			log("LCD Display initialized successfully!\n", LOG_SUCCESS);
+			lcd_backlight(true);
+			lcd_clear(rgb888_to_rgb565(DISPLAY_COLORS[MAGENTA]));
+			return 0;
+		}
+		else
+		{
+			log("Display initialization failed!\n", LOG_ERROR);
+			return 1;
+		}
 	#endif
 }

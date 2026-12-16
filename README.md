@@ -48,8 +48,8 @@ More info about the main project [here](https://github.com/d3m0n-project).
 d3m0n os is available on these devices:
 |device name  |build command             |link                                     |supported|
 |-------------|--------------------------|-----------------------------------------|---------|
-| cellphone 1 |`make export DEVICE=c1`   | [product link](https://d3m0n.4re5.com/) | ✅     |
-| watch 1     |`make export DEVICE=w1`   | [product link](https://d3m0n.4re5.com/) | 🔴     |
+| cellphone 1 |`make export DEVICE=C1`   | [product link](https://d3m0n.4re5.com/) | ✅     |
+| watch 1     |`make export DEVICE=W1`   | [product link](https://d3m0n.4re5.com/) | 🔴     |
 
 
 ### Flash pre-built image
@@ -68,7 +68,7 @@ To execute this code and build your d3m0n os image (.img), you must execute thes
 ```bash
 git clone --recurse-submodules https://github.com/d3m0n-project/d3m0n_os.git
 cd d3m0n_os
-make export
+make export DEVICE=C1
 ```
 
 
@@ -77,14 +77,15 @@ make export
 Multiple `Makefile variables` can be overrided in order to allow users to add debug informations, remove features or just change details of their exported firmware.
 | Variable name           | Default Value | Description                                               | Usage example                            |
 | ----------------------- | ------------- | --------------------------------------------------------- | ---------------------------------------- |
-| DEBUG	                  | 0             | If set, switch from real mode to simulation mode          | `make run DEBUG=1`                       |
-| DEBUG_OUTLINE       	  | 0             | Draws the control outlines                                | `make run DEBUG=1 DEBUG_OUTLINE=1`       |
+| DEVICE                    | Required for `run` and `export` | Selects `C1` or `W1` and sets the target device          | `make run DEBUG=1 DEVICE=C1`             |
+| DEBUG	                  | 0             | If set, switch from real mode to simulation mode          | `make run DEBUG=1 DEVICE=C1`             |
+| DEBUG_OUTLINE       	  | 0             | Draws the control outlines                                | `make run DEBUG=1 DEVICE=C1 DEBUG_OUTLINE=1` |
 | USE_ADMIN	              | 1             | Use admin rights to compile or make disk                  | `make disk USE_ADMIN=0`                  |
-| SHOW_IMAGE_STATUS	      | 0             | Display the loaded images sizes, format...                | `make run DEBUG=1 SHOW_IMAGE_STATUS=1`   |
-| TRACK_MEMORY_USAGE	  | 0             | Display the amount of allocated heap bytes                | `make run DEBUG=1 TRACK_MEMORY_USAGE=1`  |
-| USE_GDB	              | 0             | Launch in debug mode with gdb server                      | `make run DEBUG=1 USE_GDB=1`             |
-| BUILD_APPS	          | 1             | Build and loads applications at disk creation             | `make run DEBUG=1 BUILD_APPS=0`          |
-| GPU_ACCELERATION        | 1             | Use virtio gpu to optimize image and rectangle drawing    | `make run DEBUG=1 GPU_ACCELERATION=0`    |
+| SHOW_IMAGE_STATUS	      | 0             | Display the loaded images sizes, format...                 | `make run DEBUG=1 DEVICE=C1 SHOW_IMAGE_STATUS=1` |
+| TRACK_MEMORY_USAGE	  | 0             | Display the amount of allocated heap bytes                | `make run DEBUG=1 DEVICE=C1 TRACK_MEMORY_USAGE=1` |
+| USE_GDB	              | 0             | Launch in debug mode with gdb server                      | `make run DEBUG=1 DEVICE=C1 USE_GDB=1`   |
+| BUILD_APPS	          | 1             | Build and loads applications at disk creation             | `make run DEBUG=1 DEVICE=C1 BUILD_APPS=0` |
+| GPU_ACCELERATION        | 1             | Enable GPU acceleration for `run` and `export`; set to 0 to disable | `make run DEBUG=1 DEVICE=C1 GPU_ACCELERATION=0` / `make export DEVICE=C1 GPU_ACCELERATION=0` |
 
 
 # d3m0n api

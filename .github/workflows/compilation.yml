@@ -8,8 +8,11 @@ on:
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [C1, W1]
 
     steps:
     - uses: actions/checkout@v4
@@ -21,5 +24,5 @@ jobs:
       run: make -C compiler
     - name: expose compiler
       run: echo "$HOME/com.ares" >> "$GITHUB_PATH"
-    - name: build kernel and applications
-      run: make BUILD_APPS=1 USE_ADMIN=0
+    - name: build kernel and applications for ${{ matrix.device }}
+      run: make all BUILD_APPS=1 USE_ADMIN=0 DEVICE=${{ matrix.device }}

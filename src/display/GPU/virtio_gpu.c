@@ -7,18 +7,18 @@
 #include "memory/mmu.h"
 #include "peripheral/virtio_mmio.h"
 
-#define VIRTIO_GPU_DEVICE_ID 16u
-#define VIRTIO_GPU_RESOURCE_ID 1u
-#define VIRTIO_GPU_MAX_WIDTH 640u
-#define VIRTIO_GPU_MAX_HEIGHT 480u
-#define VIRTIO_GPU_FORMAT_R8G8B8A8_UNORM 67u
-#define VIRTIO_GPU_CMD_RESOURCE_CREATE_2D 0x0101u
-#define VIRTIO_GPU_CMD_RESOURCE_UNREF 0x0102u
-#define VIRTIO_GPU_CMD_SET_SCANOUT 0x0103u
-#define VIRTIO_GPU_CMD_RESOURCE_FLUSH 0x0104u
-#define VIRTIO_GPU_CMD_TRANSFER_TO_HOST_2D 0x0105u
-#define VIRTIO_GPU_CMD_RESOURCE_ATTACH_BACKING 0x0106u
-#define VIRTIO_GPU_RESP_OK_NODATA 0x1100u
+#define VIRTIO_GPU_DEVICE_ID					16u
+#define VIRTIO_GPU_RESOURCE_ID					1u
+#define VIRTIO_GPU_MAX_WIDTH					640u
+#define VIRTIO_GPU_MAX_HEIGHT					480u
+#define VIRTIO_GPU_FORMAT_R8G8B8A8_UNORM		67u
+#define VIRTIO_GPU_CMD_RESOURCE_CREATE_2D		0x0101u
+#define VIRTIO_GPU_CMD_RESOURCE_UNREF			0x0102u
+#define VIRTIO_GPU_CMD_SET_SCANOUT				0x0103u
+#define VIRTIO_GPU_CMD_RESOURCE_FLUSH			0x0104u
+#define VIRTIO_GPU_CMD_TRANSFER_TO_HOST_2D		0x0105u
+#define VIRTIO_GPU_CMD_RESOURCE_ATTACH_BACKING	0x0106u
+#define VIRTIO_GPU_RESP_OK_NODATA				0x1100u
 
 typedef struct
 {
@@ -27,7 +27,7 @@ typedef struct
 	uint64_t fence_id;
 	uint32_t context_id;
 	uint32_t padding;
-} __attribute__((packed)) t_virtio_gpu_header;
+} __attribute__((packed))	t_virtio_gpu_header;
 
 typedef struct
 {
@@ -35,7 +35,7 @@ typedef struct
 	uint32_t y;
 	uint32_t width;
 	uint32_t height;
-} __attribute__((packed)) t_virtio_gpu_rect;
+} __attribute__((packed))	t_virtio_gpu_rect;
 
 typedef struct
 {
@@ -44,7 +44,7 @@ typedef struct
 	uint32_t format;
 	uint32_t width;
 	uint32_t height;
-} __attribute__((packed)) t_virtio_gpu_create;
+} __attribute__((packed))	t_virtio_gpu_create;
 
 typedef struct
 {
@@ -54,7 +54,7 @@ typedef struct
 	uint64_t address;
 	uint32_t length;
 	uint32_t padding;
-} __attribute__((packed)) t_virtio_gpu_attach;
+} __attribute__((packed))	t_virtio_gpu_attach;
 
 typedef struct
 {
@@ -62,7 +62,7 @@ typedef struct
 	t_virtio_gpu_rect rect;
 	uint32_t scanout_id;
 	uint32_t resource_id;
-} __attribute__((packed)) t_virtio_gpu_scanout;
+} __attribute__((packed))	t_virtio_gpu_scanout;
 
 typedef struct
 {
@@ -71,7 +71,7 @@ typedef struct
 	uint64_t offset;
 	uint32_t resource_id;
 	uint32_t padding;
-} __attribute__((packed)) t_virtio_gpu_transfer;
+} __attribute__((packed))	t_virtio_gpu_transfer;
 
 typedef struct
 {
@@ -79,7 +79,7 @@ typedef struct
 	t_virtio_gpu_rect rect;
 	uint32_t resource_id;
 	uint32_t padding;
-} __attribute__((packed)) t_virtio_gpu_flush;
+} __attribute__((packed))	t_virtio_gpu_flush;
 
 typedef struct
 {
@@ -88,14 +88,13 @@ typedef struct
 	uint64_t fence_id;
 	uint32_t context_id;
 	uint32_t padding;
-} __attribute__((packed)) t_virtio_gpu_response;
+} __attribute__((packed))	t_virtio_gpu_response;
 
-static t_virtio_device g_gpu_device;
-static t_virtio_queue g_gpu_queue __attribute__((aligned(4096)));
-static uint32_t g_framebuffer[VIRTIO_GPU_MAX_WIDTH * VIRTIO_GPU_MAX_HEIGHT]
-	__attribute__((aligned(4096)));
-static uint32_t g_width;
-static uint32_t g_height;
+static t_virtio_device	g_gpu_device;
+static t_virtio_queue	g_gpu_queue __attribute__((aligned(4096)));
+static uint32_t			g_framebuffer[VIRTIO_GPU_MAX_WIDTH * VIRTIO_GPU_MAX_HEIGHT]	__attribute__((aligned(4096)));
+static uint32_t			g_width;
+static uint32_t			g_height;
 
 static int virtio_gpu_command(void *command, uint32_t command_size)
 {
@@ -107,14 +106,12 @@ static int virtio_gpu_command(void *command, uint32_t command_size)
 	segments[1] = (t_virtio_segment){(uint32_t)(uintptr_t)&response, sizeof(response), 1};
 	if (virtio_mmio_submit(&g_gpu_device, segments, 2))
 	{
-		log("virtio-GPU command 0x%x transport failed\n", LOG_ERROR,
-			((t_virtio_gpu_header *)command)->type);
+		log("virtio-GPU command 0x%x transport failed\n", LOG_ERROR, ((t_virtio_gpu_header *)command)->type);
 		return -1;
 	}
 	if (response.type != VIRTIO_GPU_RESP_OK_NODATA)
 	{
-		log("virtio-GPU command 0x%x returned 0x%x\n", LOG_ERROR,
-			((t_virtio_gpu_header *)command)->type, response.type);
+		log("virtio-GPU command 0x%x returned 0x%x\n", LOG_ERROR, ((t_virtio_gpu_header *)command)->type, response.type);
 		return -1;
 	}
 	return 0;
@@ -128,8 +125,7 @@ static int virtio_gpu_transfer_and_flush(const t_virtio_gpu_rect *rect)
 	for (uint32_t row = 0; row < rect->height; ++row)
 	{
 		uint32_t *pixels = g_framebuffer + (rect->y + row) * g_width + rect->x;
-		mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)pixels,
-			rect->width * sizeof(*pixels));
+		mmu_clean_invalidate_dcache_range((uint32_t)(uintptr_t)pixels, rect->width * sizeof(*pixels));
 	}
 
 	memset(&transfer, 0, sizeof(transfer));
@@ -219,6 +215,7 @@ int virtio_gpu_present_region(int x, int y, int width, int height)
 
 	if (!g_width || !g_height || width <= 0 || height <= 0)
 		return -1;
+
 	if (x < 0)
 	{
 		width += x;
@@ -237,8 +234,8 @@ int virtio_gpu_present_region(int x, int y, int width, int height)
 		bottom = (int)g_height;
 	if (x >= right || y >= bottom)
 		return 0;
-	rect = (t_virtio_gpu_rect){(uint32_t)x, (uint32_t)y,
-		(uint32_t)(right - x), (uint32_t)(bottom - y)};
+	rect = (t_virtio_gpu_rect){(uint32_t)x, (uint32_t)y, (uint32_t)(right - x), (uint32_t)(bottom - y)};
+
 	return virtio_gpu_transfer_and_flush(&rect);
 }
 #endif
