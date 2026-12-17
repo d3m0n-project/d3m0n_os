@@ -1,0 +1,46 @@
+name: Kernel Screenshot
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshot:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [C1]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps
+
+      - name: install compiler
+        run: make -C compiler
+
+      - name: expose compiler
+        run: echo "$HOME/com.ares" >> "$GITHUB_PATH"
+
+      - name: Start screenshot script
+        run: chmod +x ./scripts/screenshot.sh; bash ./scripts/screenshot.sh "${{ matrix.device }}"
+
+      - name: Commit screenshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add "screenshots/screenshot_${{ matrix.device }}.png"
+
+          git diff --cached --quiet || git commit -m "Update firmware screenshots"
+
+          git push

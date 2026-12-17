@@ -27,7 +27,8 @@
 > ## Summary
 >   1. [Project Overview](#overview)
 >   2. [Installation](#installation)
->       - d3m0n c1
+>       - d3m0n cellphone 1 (d3m0n_c1)
+>       - d3m0n watch 1 (d3m0n_w1)
 >   3. [Configuration](#configure-your-os)
 >   4. [SDK Documentation](https://d3m0n.4re5.com/d3m0n_os/)
 >   5. [About](#about)
@@ -41,15 +42,20 @@ This project aims to provide a stable offical firmware for d3m0n devices and hel
 
 More info about the main project [here](https://github.com/d3m0n-project).
 
+<details>
+  <summary>Latest Available ScreenShots</summary>
+  <p>Desktop View of d3m0n c1</p>
+  <img src="./screenshots/screenshot_C1.png">
+</details>
 
 
 ## Installation
 
 d3m0n os is available on these devices:
-|device name  |build command             |link                                     |supported|
-|-------------|--------------------------|-----------------------------------------|---------|
-| cellphone 1 |`make export DEVICE=C1`   | [product link](https://d3m0n.4re5.com/) | ✅     |
-| watch 1     |`make export DEVICE=W1`   | [product link](https://d3m0n.4re5.com/) | 🔴     |
+|device name       |build command             |link                                     |supported|
+|------------------|--------------------------|-----------------------------------------|---------|
+| cellphone 1 (C1) |`make export DEVICE=C1`   | [product link](https://d3m0n.4re5.com/) | ✅     |
+| watch 1     (W1) |`make export DEVICE=W1`   | [product link](https://d3m0n.4re5.com/) | 🔴     |
 
 
 ### Flash pre-built image
@@ -124,4 +130,3 @@ Subreddit | [r/d3m0nproject](https://www.reddit.com/r/d3m0nproject/)
 <a href="https://github.com/d3m0n-project/d3m0n_os/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=d3m0n-project/d3m0n_os" />
 </a>
-
