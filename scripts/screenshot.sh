@@ -27,7 +27,7 @@ xvfb-run -a bash -c '
 
   trap cleanup EXIT
 
-  sleep 25
+  sleep 30
 
   xwd -root -silent -out screenshot.xwd
   convert screenshot.xwd "./screenshots/screenshot_${DEVICE}.png"

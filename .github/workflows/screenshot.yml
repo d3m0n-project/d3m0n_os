@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps mtools
+          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps mtools imagemagick
 
       - name: install compiler
         run: make -C compiler
@@ -40,7 +40,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add "screenshots/screenshot_${{ matrix.device }}.png"
-
           git diff --cached --quiet || git commit -m "Update firmware screenshots"
-
           git push
