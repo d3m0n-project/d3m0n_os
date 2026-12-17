@@ -1,4 +1,4 @@
-name: Kernel Screenshot
+name: Firmware Screenshots
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps
+          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps mtools
 
       - name: install compiler
         run: make -C compiler
