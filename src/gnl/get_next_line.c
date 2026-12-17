@@ -1,7 +1,7 @@
 #include "filesystem/get_next_line.h"
 #include "filesystem/filesystem.h"
 
-static char		buffer[FS_MAX_FDS][BUFFER_SIZE] __attribute__((aligned(4)));
+static char		buffer[FS_MAX_FDS][BUFFER_SIZE + 1] __attribute__((aligned(4)));
 
 static char	*move_buffer(char buffer[BUFFER_SIZE + 1], char **output, uint32_t i)
 {
