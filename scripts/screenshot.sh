@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -5,7 +6,6 @@ DEVICE="${1:?Usage: screenshot.sh DEVICE}"
 
 mkdir -p screenshots
 
-# prepare disk
 make disk USE_ADMIN=0
 
 xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
@@ -16,15 +16,20 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
 
     echo "X display: $DISPLAY"
 
-    setsid make run DEBUG=1 DEVICE="$1" > qemu.log 2>&1 &
-    QEMU_PID=$!
+    make run DEBUG=1 DEVICE="$1" > qemu.log 2>&1 &
+    MAKE_PID=$!
+
+    QEMU_PID=""
 
     cleanup() {
-        echo "Stopping QEMU..."
-        kill -TERM -- "-$QEMU_PID" 2>/dev/null || true
-        sleep 2
-        kill -KILL -- "-$QEMU_PID" 2>/dev/null || true
-        wait "$QEMU_PID" 2>/dev/null || true
+        echo "Stopping emulator..."
+
+        if [ -n "$QEMU_PID" ]; then
+            kill "$QEMU_PID" 2>/dev/null || true
+        fi
+
+        kill "$MAKE_PID" 2>/dev/null || true
+        wait "$MAKE_PID" 2>/dev/null || true
     }
 
     trap cleanup EXIT
@@ -34,14 +39,24 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     echo "Waiting for QEMU window..."
 
     for i in $(seq 1 60); do
+
+        # Find the actual QEMU process spawned by Make.
+        QEMU_PID=$(pgrep -P "$MAKE_PID" -f "^qemu-system-arm " | head -n 1 || true)
+
+        # Make can spawn intermediate child processes.
+        if [ -z "$QEMU_PID" ]; then
+            QEMU_PID=$(pgrep -f "^qemu-system-arm " | head -n 1 || true)
+        fi
+
         WINDOW_ID=$(xwininfo -root -tree 2>/dev/null |
             awk '\''/"QEMU"/ {print $1; exit}'\'')
 
-        if [ -n "$WINDOW_ID" ]; then
+        if [ -n "$WINDOW_ID" ] && [ -n "$QEMU_PID" ]; then
             break
         fi
 
-        if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+        if ! kill -0 "$MAKE_PID" 2>/dev/null; then
+            echo "Make exited unexpectedly:"
             cat qemu.log
             exit 1
         fi
@@ -56,14 +71,21 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
         exit 1
     fi
 
-    echo "Found QEMU window: $WINDOW_ID"
+    echo "QEMU PID: $QEMU_PID"
+    echo "QEMU window: $WINDOW_ID"
 
-    # let firmware complete initialization
     sleep 25
 
-    echo "Capturing QEMU window..."
+    # Verify window still exists.
+    xwininfo -id "$WINDOW_ID" >/dev/null
+
+    echo "Capturing screenshot..."
+
     xwd -id "$WINDOW_ID" -silent -out screenshot.xwd
-    convert screenshot.xwd -strip "./screenshots/screenshot_$1.png"
+
+    convert screenshot.xwd -strip \
+        "./screenshots/screenshot_$1.png"
+
     identify "./screenshots/screenshot_$1.png"
 
     echo "Screenshot captured successfully."
