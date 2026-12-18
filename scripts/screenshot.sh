@@ -41,8 +41,30 @@ xvfb-run -a bash -c '
 
         WINDOW_ID=""
         while IFS= read -r WINDOW_LINE; do
-            if [[ "${WINDOW_LINE,,}" == *qemu* ]]; then
-                read -r WINDOW_ID _ <<< "$WINDOW_LINE"
+            [[ "${WINDOW_LINE,,}" == *qemu* ]] || continue
+
+            CANDIDATE_ID=""
+            read -r CANDIDATE_ID _ <<< "$WINDOW_LINE"
+            WINDOW_INFO=$(xwininfo -id "$CANDIDATE_ID" 2>/dev/null || true)
+
+            WINDOW_CLASS=""
+            WINDOW_MAP_STATE=""
+            WINDOW_WIDTH=0
+            WINDOW_HEIGHT=0
+            while IFS= read -r INFO_LINE; do
+                case "$INFO_LINE" in
+                    *"Class:"*) read -r _ WINDOW_CLASS <<< "$INFO_LINE" ;;
+                    *"Map State:"*) read -r _ _ WINDOW_MAP_STATE <<< "$INFO_LINE" ;;
+                    *"Width:"*) read -r _ WINDOW_WIDTH <<< "$INFO_LINE" ;;
+                    *"Height:"*) read -r _ WINDOW_HEIGHT <<< "$INFO_LINE" ;;
+                esac
+            done <<< "$WINDOW_INFO"
+
+            if [[ "$WINDOW_CLASS" == "InputOutput" &&
+                  "$WINDOW_MAP_STATE" == "IsViewable" &&
+                  "$WINDOW_WIDTH" -gt 10 &&
+                  "$WINDOW_HEIGHT" -gt 10 ]]; then
+                WINDOW_ID="$CANDIDATE_ID"
                 break
             fi
         done <<< "$WINDOW_TREE"
