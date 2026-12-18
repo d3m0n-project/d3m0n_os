@@ -33,12 +33,17 @@ xvfb-run -a bash -c '
     trap cleanup EXIT INT TERM
 
     echo "Waiting for QEMU window..."
-    WINDOW_FOUND=0
+
+    WINDOW_ID=""
+
     for i in $(seq 1 90); do
         WINDOW_TREE=$(xwininfo -root -tree 2>/dev/null || true)
 
-        if echo "$WINDOW_TREE" | grep -qi "qemu"; then
-            WINDOW_FOUND=1
+        WINDOW_ID=$(echo "$WINDOW_TREE" |
+            awk 'tolower($0) ~ /qemu/ {print $1; exit}')
+
+        if [[ -n "$WINDOW_ID" ]]; then
+            echo "Found QEMU window: $WINDOW_ID"
             break
         fi
 
@@ -51,7 +56,7 @@ xvfb-run -a bash -c '
         sleep 1
     done
 
-    if [ "$WINDOW_FOUND" -ne 1 ]; then
+    if [[ -z "$WINDOW_ID" ]]; then
         echo "QEMU window not found!"
         cat qemu.log
         xwininfo -root -tree || true
