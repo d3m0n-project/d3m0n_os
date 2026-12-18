@@ -43,10 +43,10 @@ This project aims to provide a stable offical firmware for d3m0n devices and hel
 More info about the main project [here](https://github.com/d3m0n-project).
 
 <details>
-  <summary>Latest Build ScreenShots</summary>
+  <summary>Latest Build Screenshots</summary>
 
   <p>1. Emulated Desktop View of d3m0n c1</p>
-  <img src="./screenshots/screenshot_C1.png" style="width: 800px;">
+  <img src="./screenshots/screenshot_C1.png" style="max-width: 800px;">
 </details>
 
 

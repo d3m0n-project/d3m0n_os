@@ -61,9 +61,9 @@ xvfb-run -a bash -c '
     echo "QEMU window found."
     sleep 25
 
-    echo "Capturing Xvfb screen..."
-    # Capture the entire virtual screen, not the QEMU window.
-    import -window root -silent "./screenshots/screenshot_$1.png"
+    echo "Capturing window..."
+    import -window "$WINDOW_ID" -silent "./screenshots/screenshot_$1.png"
+    # import -window root -silent "./screenshots/screenshot_$1.png"
 
     echo "Verifying screenshot..."
     identify "./screenshots/screenshot_$1.png"
