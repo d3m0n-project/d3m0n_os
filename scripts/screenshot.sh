@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -39,8 +38,13 @@ xvfb-run -a bash -c '
     for i in $(seq 1 90); do
         WINDOW_TREE=$(xwininfo -root -tree 2>/dev/null || true)
 
-        WINDOW_ID=$(echo "$WINDOW_TREE" |
-            awk 'tolower($0) ~ /qemu/ {print $1; exit}')
+        WINDOW_ID=""
+        while IFS= read -r WINDOW_LINE; do
+            if [[ "${WINDOW_LINE,,}" == *qemu* ]]; then
+                read -r WINDOW_ID _ <<< "$WINDOW_LINE"
+                break
+            fi
+        done <<< "$WINDOW_TREE"
 
         if [[ -n "$WINDOW_ID" ]]; then
             echo "Found QEMU window: $WINDOW_ID"
@@ -64,7 +68,8 @@ xvfb-run -a bash -c '
     fi
 
     echo "QEMU window found."
-    sleep 25
+    xwininfo -id "$WINDOW_ID"
+    sleep 15
 
     echo "Capturing window..."
     import -window "$WINDOW_ID" -silent "./screenshots/screenshot_$1.png"

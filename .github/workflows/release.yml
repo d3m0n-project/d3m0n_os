@@ -12,6 +12,10 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [C1]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -28,18 +32,15 @@ jobs:
       - name: Debug, prints PROG_VERSION
         run: echo "v${{ env.PROG_VERSION }}"
 
-      - name: Build C1 firmware
-        run: PATH="$PATH:$HOME/com.ares" make export DEVICE=C1
-
-      - name: Build W1 firmware
-        run: PATH="$PATH:$HOME/com.ares" make export DEVICE=W1
+      - name: Build ${{ matrix.device }} firmware
+        run: PATH="$PATH:$HOME/com.ares" make export DEVICE=${{ matrix.device }}
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.PROG_VERSION }}-build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: v${{ env.PROG_VERSION }} - Build ${{ github.run_number }} (${{ github.sha }})
+          name: v${{ env.PROG_VERSION }} - Build ${{ github.run_number }}
           generate_release_notes: false
           files: export/*.img
           draft: false
