@@ -32,7 +32,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps mtools imagemagick
+          sudo apt-get install -y qemu-system-arm gcc-arm-none-eabi xvfb x11-apps mtools imagemagick x11-utils
 
       - name: install compiler
         run: make -C compiler
