@@ -12,18 +12,23 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     set -Eeuo pipefail
 
     unset WAYLAND_DISPLAY
+    export GDK_BACKEND=x11
     export SDL_VIDEODRIVER=x11
+    export LIBGL_ALWAYS_SOFTWARE=1
 
     echo "X display: $DISPLAY"
 
+    # Start QEMU in its own process group.
     setsid make run DEBUG=1 DEVICE="$1" QEMU_DISPLAY=gtk > qemu.log 2>&1 &
     MAKE_PID=$!
 
     cleanup() {
         echo "Stopping emulator..."
+
         kill -TERM -- "-$MAKE_PID" 2>/dev/null || true
         sleep 2
         kill -KILL -- "-$MAKE_PID" 2>/dev/null || true
+
         wait "$MAKE_PID" 2>/dev/null || true
     }
 
@@ -31,20 +36,18 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
 
     echo "Waiting for QEMU window..."
 
-    WINDOW_ID=""
+    WINDOW_FOUND=0
 
     for i in $(seq 1 90); do
-        WINDOW_ID=$(
-            xwininfo -root -tree 2>/dev/null |
-            awk '\''tolower($0) ~ /qemu/ {print $1; exit}'\'' || true
-        )
+        WINDOW_TREE=$(xwininfo -root -tree 2>/dev/null || true)
 
-        if [ -n "$WINDOW_ID" ]; then
+        if echo "$WINDOW_TREE" | grep -qi "qemu"; then
+            WINDOW_FOUND=1
             break
         fi
 
         if ! kill -0 "$MAKE_PID" 2>/dev/null; then
-            echo "Make process exited!"
+            echo "QEMU process exited unexpectedly!"
             cat qemu.log
             exit 1
         fi
@@ -52,25 +55,30 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
         sleep 1
     done
 
-    if [ -z "$WINDOW_ID" ]; then
+    if [ "$WINDOW_FOUND" -ne 1 ]; then
         echo "QEMU window not found!"
         cat qemu.log
         xwininfo -root -tree || true
         exit 1
     fi
 
-    echo "Found QEMU window: $WINDOW_ID"
+    echo "QEMU window found."
 
+    # Give the firmware and desktop time to render.
     sleep 25
 
-    xwininfo -id "$WINDOW_ID" >/dev/null
+    echo "Capturing Xvfb screen..."
 
-    echo "Capturing screenshot..."
-    xwd -id "$WINDOW_ID" -silent -out screenshot.xwd
-    convert screenshot.xwd -strip "./screenshots/screenshot_$1.png"
+    # Capture the entire virtual screen, not the QEMU window.
+    import -window root -silent \
+        "./screenshots/screenshot_$1.png"
+
+    echo "Verifying screenshot..."
+
     identify "./screenshots/screenshot_$1.png"
 
     echo "Screenshot captured successfully."
+
 ' _ "$DEVICE"
 
 echo "Done."
