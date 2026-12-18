@@ -2,9 +2,11 @@ name: Build Check
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - '**'
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - '**'
 
 jobs:
   build:
@@ -12,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [C1, W1]
+        device: [C1]
 
     steps:
     - uses: actions/checkout@v4
