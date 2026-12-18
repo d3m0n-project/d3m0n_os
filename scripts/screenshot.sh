@@ -8,7 +8,7 @@ mkdir -p screenshots
 
 make disk USE_ADMIN=0
 
-xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+xvfb-run -a bash -c '
     set -Eeuo pipefail
 
     unset WAYLAND_DISPLAY
@@ -24,20 +24,16 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
 
     cleanup() {
         echo "Stopping emulator..."
-
         kill -TERM -- "-$MAKE_PID" 2>/dev/null || true
         sleep 2
         kill -KILL -- "-$MAKE_PID" 2>/dev/null || true
-
         wait "$MAKE_PID" 2>/dev/null || true
     }
 
     trap cleanup EXIT INT TERM
 
     echo "Waiting for QEMU window..."
-
     WINDOW_FOUND=0
-
     for i in $(seq 1 90); do
         WINDOW_TREE=$(xwininfo -root -tree 2>/dev/null || true)
 
@@ -63,22 +59,15 @@ xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
     fi
 
     echo "QEMU window found."
-
-    # Give the firmware and desktop time to render.
     sleep 25
 
     echo "Capturing Xvfb screen..."
-
     # Capture the entire virtual screen, not the QEMU window.
-    import -window root -silent \
-        "./screenshots/screenshot_$1.png"
+    import -window root -silent "./screenshots/screenshot_$1.png"
 
     echo "Verifying screenshot..."
-
     identify "./screenshots/screenshot_$1.png"
-
     echo "Screenshot captured successfully."
-
 ' _ "$DEVICE"
 
 echo "Done."
