@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -72,8 +73,8 @@ xvfb-run -a bash -c '
     sleep 15
 
     echo "Capturing window..."
-    import -window "$WINDOW_ID" -silent "./screenshots/screenshot_$1.png"
-    # import -window root -silent "./screenshots/screenshot_$1.png"
+    xwd -silent -id "$WINDOW_ID" |
+        magick xwd:- "./screenshots/screenshot_$1.png"
 
     echo "Verifying screenshot..."
     identify "./screenshots/screenshot_$1.png"
