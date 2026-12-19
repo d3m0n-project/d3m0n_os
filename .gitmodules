@@ -13,3 +13,6 @@
 [submodule "rootfs/programs/d3sh"]
 	path = rootfs/programs/d3sh
 	url = https://github.com/d3m0n-project/d3sh
+[submodule "compiler/sdk/app/webrender"]
+	path = compiler/sdk/app/webrender
+	url = https://github.com/d3m0n-project/webrender

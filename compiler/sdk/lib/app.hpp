@@ -8,7 +8,7 @@
 #include "app/size.hpp"
 #include "app/graphics.hpp"
 #include "app/events.h"
-#include "functional.hpp"
+#include "runtime/functional.hpp"
 #include "runtime/runtime.h"
 
 
@@ -168,7 +168,7 @@ public:
 	static void	run(Window &main_window)
 	{
 		active_window() = &main_window;
-		main_window.draw(); 
+		main_window.draw();
 		events = thread_create(event_thread);
 		if (!events)
 		{

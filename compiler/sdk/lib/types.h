@@ -61,7 +61,7 @@ extern "C" {
 	typedef long					off_t;
 	typedef unsigned long			ino_t;
 
-	
+
 	#define UINT8_MAX				0xFFU
 	#define UINT16_MAX				0xFFFFU
 	#define UINT32_MAX				0xFFFFFFFFU
@@ -77,7 +77,7 @@ extern "C" {
 	#define INTPTR_MIN				0x80000000
 	#define SIZEOF_VOID_P			4
 	#define UINTPTR_MAX				0xFFFFFFFFU
-	
+
 
 	#define CHAR_BIT				8
 	#define UCHAR_MAX				255

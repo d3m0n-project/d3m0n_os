@@ -11,6 +11,7 @@ private:
 	size_t	_length;
 
 public:
+	static const size_t npos = static_cast<size_t>(-1);
 	string(): _data(nullptr), _length(0)
 	{}
 
@@ -28,6 +29,26 @@ public:
 			_data[i] = str[i];
 
 		_data[_length] = '\0';
+	}
+
+	string(const char *str, size_t length): _data(new char[length + 1]), _length(length)
+	{
+		for (size_t i = 0; i < length; ++i)
+			_data[i] = str[i];
+		_data[length] = '\0';
+	}
+
+	string(size_t count, char value): _data(new char[count + 1]), _length(count)
+	{
+		for (size_t i = 0; i < count; ++i)
+			_data[i] = value;
+		_data[count] = '\0';
+	}
+
+	string(string &&other) noexcept: _data(other._data), _length(other._length)
+	{
+		other._data = nullptr;
+		other._length = 0;
 	}
 
 	string(const string &other): _data(nullptr), _length(other._length)
@@ -68,6 +89,44 @@ public:
 
 		return *this;
 	}
+
+	string &operator=(string &&other) noexcept
+	{
+		if (this != &other)
+		{
+			delete[] _data;
+			_data = other._data;
+			_length = other._length;
+			other._data = nullptr;
+			other._length = 0;
+		}
+		return *this;
+	}
+
+	string operator+(const char *other) const { return *this + string(other); }
+	friend string operator+(const char *left, const string &right) { return string(left) + right; }
+	bool operator==(const string &other) const
+	{
+		if (_length != other._length) return false;
+		for (size_t i = 0; i < _length; ++i) if (_data[i] != other._data[i]) return false;
+		return true;
+	}
+	bool operator==(const char *other) const { return *this == string(other); }
+	bool operator!=(const char *other) const { return !(*this == other); }
+	size_t size() const { return _length; }
+	bool empty() const { return _length == 0; }
+	size_t find(const string &needle) const
+	{
+		if (needle._length == 0) return 0;
+		for (size_t i = 0; i + needle._length <= _length; ++i)
+		{
+			size_t j = 0;
+			while (j < needle._length && _data[i + j] == needle._data[j]) ++j;
+			if (j == needle._length) return i;
+		}
+		return static_cast<size_t>(-1);
+	}
+	string substr(size_t start) const { return start < _length ? string(_data + start, _length - start) : string(); }
 
 	/** @brief Returns a new string containing the characters of both operands. */
 	string operator+(const string &other) const

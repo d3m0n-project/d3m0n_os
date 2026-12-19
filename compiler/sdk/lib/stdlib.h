@@ -23,7 +23,7 @@ extern "C" {
 		#define min(a, b)		((a < b)?a:b)
 	#endif
 
-	
+
 	int				islower(int c);
 	int				isupper(int c);
 	int				isgraph(int c);
@@ -56,6 +56,7 @@ extern "C" {
 	int				strncmp(const char *s1, const char *s2, size_t len);
 	int				strcmp(const char *s1, const char *s2);
 	int				strcasecmp(const char *s1, const char *s2);
+	int				strncasecmp(const char *s1, const char *s2, size_t len);
 
 	void			*memchr(const void *str, int c, size_t len);
 	int				memcmp(const void *s1, const void *s2, size_t len);

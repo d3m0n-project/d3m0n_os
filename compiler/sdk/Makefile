@@ -3,9 +3,9 @@ OUT					= d3m0n_sdk_$(VERSION).a
 OBJ_DIR				= obj
 CXX					= d3c
 AR					= arm-none-eabi-ar
-C_FILES				= $(shell find . -type f -name '*.c')
-CPP_FILES			= $(shell find . -type f -name '*.cpp')
-ASM_FILES			= $(shell find . -type f \( -name '*.s' -o -name '*.S' \))
+C_FILES				= $(shell find . -type d -exec sh -c 'test -e "$$1/.exclude.d3c"' sh '{}' \; -prune -o -type f -name '*.c' -print)
+CPP_FILES			= $(shell find . -type d -exec sh -c 'test -e "$$1/.exclude.d3c"' sh '{}' \; -prune -o -type f -name '*.cpp' -print)
+ASM_FILES			= $(shell find . -type d -exec sh -c 'test -e "$$1/.exclude.d3c"' sh '{}' \; -prune -o -type f \( -name '*.s' -o -name '*.S' \) -print)
 O_FILES				= $(C_FILES:%.c=$(OBJ_DIR)/%.o) \
 			 			$(CPP_FILES:%.cpp=$(OBJ_DIR)/%.o) \
 			 			$(patsubst %.s,$(OBJ_DIR)/asm/%.o,$(filter %.s,$(ASM_FILES))) \
