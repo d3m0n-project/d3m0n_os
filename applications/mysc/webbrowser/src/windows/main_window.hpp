@@ -41,6 +41,6 @@ public:
 
 		this->add_control(&rect1);
 		this->add_control(&text1);
-		// this->add_control(&webview);
+		this->add_control(&webview);
 	};
 };

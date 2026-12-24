@@ -11,6 +11,7 @@ class WebView : public Control
 {
 private:
 	string		url;
+	string		html_contents;
 public:
 	WebRender	*html_engine;
 	Rect		*render_target;

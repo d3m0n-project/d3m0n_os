@@ -24,6 +24,7 @@ public:
 		int available_height = height.get(parent_height);
 		if (available_width && available_height)
 			return;
+
 		int content_width = available_width - margin_left.get() - margin_right.get();
 		int content_height = available_height - margin_top.get() - margin_bottom.get();
 		int size = font_size;
@@ -32,9 +33,15 @@ public:
 		if (size <= 0)
 			size = 8;
 		int lines = 1;
-		for (int i = 0; content[i]; ++i)
-			if (content[i] == '\n')
-				++lines;
+		const char *text = content.c_str();
+		if (text)
+		{
+			for (int i = 0; text[i]; ++i)
+			{
+				if (text[i] == '\n')
+					++lines;
+			}
+		}
 		if (!available_width)
 			computed_width = display->text_width(size * 2, content.c_str()) + margin_left.get() + margin_right.get();
 		if (!available_height)

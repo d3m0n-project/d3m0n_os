@@ -1,9 +1,7 @@
 #include "app/controls/WebView.hpp"
 #include "webrender.hpp"
 
-extern Display *display;
-
-WebView::WebView() : url(), html_engine(0), render_target(0) {}
+WebView::WebView() : url(), html_contents(), html_engine(0), render_target(0) {}
 
 WebView::~WebView()
 {
@@ -45,19 +43,11 @@ bool WebView::load_url(const char *address)
 	close(fd);
 	contents[length] = '\0';
 
-	if (!this->render_target)
-		this->render_target = new Rect();
-	this->render_target->location = computed_location;
-	this->render_target->width = Size(computed_width > 0 ? computed_width : 320);
-	this->render_target->height = Size(computed_height > 0 ? computed_height : 200);
-	if (!this->html_engine)
-		this->html_engine = new WebRender(this->render_target, display);
-	else
-		this->html_engine->set_target(this->render_target);
-
-	int status = this->html_engine->load(contents);
+	this->html_contents = contents;
 	delete[] contents;
-	return status == 0;
+	delete this->html_engine;
+	this->html_engine = 0;
+	return true;
 }
 
 string WebView::get_title(void) const
@@ -67,12 +57,25 @@ string WebView::get_title(void) const
 
 void WebView::draw(Display *display)
 {
-	if (this->html_engine)
+	if (!display || this->html_contents.empty())
+		return;
+
+	if (!this->render_target)
+		this->render_target = new Rect();
+	this->render_target->location = computed_location;
+	this->render_target->width = Size(computed_width > 0 ? computed_width : 320);
+	this->render_target->height = Size(computed_height > 0 ? computed_height : 200);
+	if (!this->html_engine)
 	{
-		this->render_target->location = computed_location;
-		this->render_target->width = Size(computed_width > 0 ? computed_width : 320);
-		this->render_target->height = Size(computed_height > 0 ? computed_height : 200);
-		this->html_engine->render();
+		this->html_engine = new WebRender(this->render_target, display);
+		if (this->html_engine->load(this->html_contents.c_str()) != 0)
+		{
+			delete this->html_engine;
+			this->html_engine = 0;
+			return;
+		}
 	}
-	(void)display;
+	else
+		this->html_engine->set_target(this->render_target);
+	this->html_engine->render();
 }
