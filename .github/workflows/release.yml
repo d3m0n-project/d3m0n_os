@@ -20,6 +20,9 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: init submodules
+        run: git submodule update --init --recursive
+
       - name: Install dependencies
         run: sudo apt install make gcc-arm-none-eabi parted dosfstools mtools rsync -y
 

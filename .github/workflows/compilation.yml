@@ -18,6 +18,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+    - name: init submodules
+      run: git submodule update --init --recursive
     - name: dependencies install
       run: sudo apt install gcc-arm-none-eabi -y
     - name: host regression tests

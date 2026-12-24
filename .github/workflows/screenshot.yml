@@ -30,6 +30,9 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
 
+      - name: init submodules
+        run: git submodule update --init --recursive
+
       - name: Install dependencies
         run: |
           sudo apt-get update
