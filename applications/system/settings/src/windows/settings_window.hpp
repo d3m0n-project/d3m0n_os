@@ -4,7 +4,7 @@
 #include "sys.h"
 
 #ifndef TOPBAR_HEIGHT
-#define TOPBAR_HEIGHT 32
+	#define TOPBAR_HEIGHT 32
 #endif
 
 namespace SettingsLayout

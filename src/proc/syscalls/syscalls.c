@@ -556,6 +556,7 @@ int	sys_surface_create(uint32_t width, uint32_t height, uint32_t surface_ptr, ui
 	address = (uint8_t *)alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
 	if (!address)
 		return -1;
+
 	snapshot = (uint8_t *)alloc_pages((size + PAGE_SIZE - 1) / PAGE_SIZE);
 	if (!snapshot)
 	{
@@ -674,10 +675,10 @@ int	sys_surface_update(uint32_t surface_addr, uint32_t a1, uint32_t a2, uint32_t
 		{
 			while (x < proc->surface_width && !full_refresh && src[x] == old[x])
 				x++;
-			
+
 			if (x == proc->surface_width)
 				break;
-			
+
 			start = x;
 			while (x < proc->surface_width && (full_refresh || src[x] != old[x]))
 			{
@@ -716,9 +717,9 @@ int	sys_get_time(uint32_t timezone_ptr, uint32_t output_ptr, uint32_t relative, 
 	(void)a3;
 	if (!output_ptr)
 		return -1;
-	
+
 	uint64_t	*output = (uint64_t *)resolve_user_ptr_write(output_ptr, sizeof(*output));
-	
+
 	 // TODO: timezone
 	if (relative == 1)
 		return (uint32_t)(time_from_boot() / CLOCKS_PER_SEC);
@@ -769,7 +770,7 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 		if (argv_len == 64)
 			goto exec_error;
 	}
-	
+
 	int *source_fds = 0;
 	if (source_fds_ptr)
 	{
@@ -790,11 +791,11 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 
 	if (source_fds_ptr)
 		current_process->terminal_exec = 1;
-	
+
 	t_process *proc = elf_to_proc(elf_path, resolved_argv, argv_len);
 	if (source_fds_ptr)
 		current_process->terminal_exec = 0;
-	
+
 	if (!proc)
 	{
 		log("\033[31mSYS_EXEC\033[0m: Could not start process  '%s'...\n", LOG_WARNING | LOG_INDENT, elf_path);
@@ -808,7 +809,7 @@ int	sys_exec(uint32_t path_ptr, uint32_t argv_ptr, uint32_t source_fds_ptr, uint
 			int source = source_fds[stream];
 			if (source < 0)
 				continue;
-			
+
 			proc->stdio_fds[stream] = thread_memory_owner(current_process)->fds[source - 3];
 			proc->stdio_redirected[stream] = 1;
 		}
@@ -898,7 +899,7 @@ int	sys_kill(uint32_t pid, uint32_t code, uint32_t a2, uint32_t a3)
 			}
 			scheduler_remove(exiting);
 			process_retire(exiting);
-			
+
 			return 1;
 		}
 		proc = proc->next;
@@ -933,7 +934,7 @@ int	sys_evtpop(uint32_t event_ptr, uint32_t a1, uint32_t a2, uint32_t a3)
 	event_t	*event = (event_t *)resolve_user_ptr_write(event_ptr, sizeof(event_t));
 	if (!event)
 		return -1;
-	
+
 	*event = (event_t){0};
 	event_owner = thread_memory_owner(current_process);
 	return fifo_pop(&event_owner->events, event);
@@ -944,7 +945,7 @@ static int	thread_owned_by_current(t_process *thread)
 	uint32_t owner_pid;
 	if (!thread || !current_process || !thread->is_thread)
 		return 0;
-	
+
 	owner_pid = current_process->is_thread ? current_process->thread_owner_pid : current_process->pid;
 	return thread->thread_owner_pid == owner_pid;
 }
@@ -1047,26 +1048,26 @@ int	sys_query_icon(uint32_t icon_name_ptr, uint32_t output_ptr, uint32_t a2, uin
 	(void)a2;
 	(void)a3;
 	char name[128];
-	
+
 	t_icon *out = (t_icon *)resolve_user_ptr_write(output_ptr, sizeof(t_icon));
 	if (!out || copy_user_string(icon_name_ptr, name, sizeof(name)))
 		return -1;
-	
+
 	e_icon_format format = ICON_FORMAT_UNKNOWN;
 	t_svg *icon = (t_svg *)get_icon(name, get_config(), &format);
 	if (!icon || format != ICON_FORMAT_SVG || !icon->data || !icon->size || icon->size > UINT32_MAX)
 		return -1;
-	
+
 	size_t capacity = out->size;
 	uint32_t data_ptr = (uint32_t)(uintptr_t)out->data;
 	out->size = icon->size;
 	if (!data_ptr || capacity < icon->size)
 		return -2;
-	
+
 	void *destination = resolve_user_ptr_write(data_ptr, (uint32_t)icon->size);
 	if (!destination)
 		return -1;
-	
+
 	memcpy(destination, icon->data, (uint32_t)icon->size);
 	return 0;
 }
@@ -1080,28 +1081,28 @@ int sys_query_config(uint32_t key_ptr, uint32_t output_ptr, uint32_t a2, uint32_
 	t_config_value *output = (t_config_value *)resolve_user_ptr_write(output_ptr, sizeof(t_config_value));
 	if (!output || copy_user_string(key_ptr, key, sizeof(key)))
 		return -1;
-	
+
 	// search stats
 	static const char *stat_names[] = {"battery_charging", "battery_percentage", "read_speed"};
 	for (int i = 0; i < 3; ++i)
 	{
 		if (strcmp(key, stat_names[i]))
 			continue;
-		
+
 		t_config_value value = {0};
 		value.type = CONFIG_QUERY_INTEGER;
 		value.value.integer = get_stat((e_stat_idx)i, 1);
 		memcpy(output, &value, sizeof(value));
 		return 0;
 	}
-	
+
 	// search config
 	t_conf *config = get_config();
 	for (int i = 0; i < CONF_FIELD_COUNT; ++i)
 	{
 		if (strcmp(key, conf_offsets[i].key))
 			continue;
-		
+
 		t_config_value value = {0};
 		if (conf_offsets[i].type == TYPE_STRING)
 		{
@@ -1128,7 +1129,7 @@ int sys_set_config(uint32_t key_ptr, uint32_t value_ptr, uint32_t a2, uint32_t a
 
 	if (copy_user_string(key_ptr, key, sizeof(key)) || copy_user_string(value_ptr, value, sizeof(value)))
 		return -1;
-	
+
 	if (strcmp(key, "theme") && strcmp(key, "time_mode") && strcmp(key, "wallpaper"))
 		return -1;
 	if ((!strcmp(key, "theme") || !strcmp(key, "time_mode")) && strcmp(value, "0") && strcmp(value, "1"))

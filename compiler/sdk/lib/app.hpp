@@ -12,6 +12,11 @@
 #include "runtime/runtime.h"
 
 
+#ifndef TOPBAR_HEIGHT
+	#define TOPBAR_HEIGHT 32
+#endif
+
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -214,6 +219,7 @@ inline void Window::show_window(Window &child)
 	int &depth = Application::parent_depth();
 	if (depth >= 8)
 		return;
+
 	Application::parent_stack()[depth++] = this;
 	Application::active_window() = &child;
 	child.draw();
@@ -234,6 +240,8 @@ inline void Window::return_to_parent(void)
 
 
 // controls
+// #include "../app/webrender/webrender.hpp"
+#include "app/controls/helpers_impl.hpp"
 #include "app/controls/TextBox.hpp"
 #include "app/controls/Rect.hpp"
 #include "app/controls/RoundButton.hpp"

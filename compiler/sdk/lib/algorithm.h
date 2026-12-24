@@ -20,6 +20,14 @@
 	} BigInt;
 #endif
 
+#ifdef __cplusplus
+template<typename I, typename O, typename F> O transform(I first, I last, O out, F fn)
+{
+	for (; first != last; ++first, ++out) *out = fn(*first);
+	return out;
+}
+#endif
+
 struct s_big_int_div
 {
 	BigInt *quotient;

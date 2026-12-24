@@ -62,6 +62,7 @@ extern "C" {
 	int				memcmp(const void *s1, const void *s2, size_t len);
 	int				atoi(const char *str);
 	float			strtof(const char *str, char **endptr);
+	double			strtod(const char *str, char **endptr);
 	unsigned long	strtoul(const char *nptr, char **endptr, int base);
 	char			*strncat(char *dst, const char *src, size_t n);
 	char			*strcat(char *dst, const char *src);

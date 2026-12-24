@@ -127,6 +127,45 @@ public:
 		return static_cast<size_t>(-1);
 	}
 	string substr(size_t start) const { return start < _length ? string(_data + start, _length - start) : string(); }
+	string substr(size_t start, size_t count) const { return start < _length ? string(_data + start, count < _length - start ? count : _length - start) : string(); }
+	size_t find(char needle, size_t start = 0) const
+	{
+		for (size_t i = start; i < _length; ++i) if (_data[i] == needle) return i;
+		return npos;
+	}
+	char *begin() { return _data; }
+	char *end() { return _data ? _data + _length : nullptr; }
+	const char *begin() const { return _data; }
+	const char *end() const { return _data ? _data + _length : nullptr; }
+	char &front() { return _data[0]; }
+	const char &front() const { return _data[0]; }
+	char &back() { return _data[_length - 1]; }
+	const char &back() const { return _data[_length - 1]; }
+	void pop_back() { if (_length) { --_length; _data[_length] = '\0'; } }
+	void erase(size_t position, size_t count = npos)
+	{
+		if (position >= _length) return;
+		if (count > _length - position) count = _length - position;
+		for (size_t i = position; i + count < _length; ++i) _data[i] = _data[i + count];
+		_length -= count;
+		_data[_length] = '\0';
+	}
+	char *erase(char *first, char *last)
+	{
+		size_t position = static_cast<size_t>(first - _data);
+		size_t count = static_cast<size_t>(last - first);
+		erase(position, count);
+		return _data + position;
+	}
+	string &operator+=(char value)
+	{
+		char *data = new char[_length + 2];
+		for (size_t i = 0; i < _length; ++i) data[i] = _data[i];
+		data[_length] = value; data[_length + 1] = '\0';
+		delete[] _data; _data = data; ++_length;
+		return *this;
+	}
+	string &operator+=(const string &value) { *this = *this + value; return *this; }
 
 	/** @brief Returns a new string containing the characters of both operands. */
 	string operator+(const string &other) const

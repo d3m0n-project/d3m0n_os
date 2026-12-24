@@ -18,6 +18,10 @@ CONFIG_FILE			= $(OBJ_DIR)/.build-config
 C_FLAGS				= -Wall -Wextra -Werror -DVERSION="$(VERSION)" -DDEBUG=$(DEBUG) -DDEBUG_ALLOC=$(DEBUG_ALLOC) \
 			  			-DGPU_ACCELERATION=$(GPU_ACCELERATION) -Ilib -MMD -MP
 
+# add roots of dependencies to C_FLAGS
+DEPENDENCIES_ROOTS	= $(shell find . -type f -name ".dependency_root.d3c" -exec dirname {} ';')
+C_FLAGS				+= $(DEPENDENCIES_ROOTS:%=-I%)
+
 ifneq ($(GPU_ACCELERATION),0)
 ifneq ($(GPU_ACCELERATION),1)
 $(error GPU_ACCELERATION must be 0 or 1)
